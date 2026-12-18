@@ -2,16 +2,23 @@
 
 Upload PDFs, ask questions, get answers that cite the exact page: `[handbook.pdf, p. 12]`.
 
-> Status: **Phase 1 of 5 done** (ingestion). Retrieval tuning, cited answers, UI and deploy come next.
+> Status: **Phase 2 of 5 done** (ingestion + two-stage retrieval). Cited answers, UI and deploy come next.
 
 ## How it works (so far)
 
 ```
-PDF ──PyMuPDF──▶ pages (1-based) ──split per page──▶ chunks {text, source, page}
-                                                        │
-                                   bge-small embeddings ▼
-                                              Chroma (on disk, cosine)
+INGEST   PDF ──PyMuPDF──▶ pages (1-based) ──split per page──▶ chunks {text, source, page}
+                                                                 │ bge-small embeddings
+                                                                 ▼
+                                                       Chroma (on disk, cosine)
+                                                                 │
+SEARCH   question ──embed──▶ top 20 by cosine ──bge-reranker──▶ top 5, best first
 ```
+
+**Why two stages:** the embedder scores the question and each chunk separately, which is fast
+enough to search everything but loose. The cross-encoder reranker reads question and chunk
+together, which is much more accurate but too slow for the whole store, so it only re-sorts
+the 20 best candidates.
 
 Chunks never cross a page boundary, so every chunk carries exactly one page number and
 citations are always correct. Chunk IDs are deterministic, and re-ingesting a file first
@@ -32,9 +39,22 @@ pip install -r requirements.txt
 # put PDFs in data\pdfs, then:
 python scripts\ingest.py data\pdfs
 python scripts\search.py "what does the warranty cover?" -k 5
+python scripts\search.py "what does the warranty cover?" --no-rerank   # compare
 ```
 
-The first run downloads the embedding model (~130 MB) from Hugging Face.
+The first run downloads the embedding model (~130 MB) and the reranker (~1.1 GB) from Hugging Face.
+For a smaller reranker set `RAG_RERANK_MODEL=cross-encoder/ms-marco-MiniLM-L-6-v2` (~90 MB).
+
+## Retrieval eval
+
+```powershell
+python scripts\eval_retrieval.py                     # sample handbook + 10 questions
+python scripts\eval_retrieval.py --pdfs data\pdfs --questions my_questions.jsonl
+```
+
+It builds a 10-page sample handbook (`scripts/make_sample_pdf.py`), asks the 10 paraphrased
+questions in `eval/retrieval_questions.jsonl`, and prints hit@1, hit@5 and MRR with and
+without the reranker, plus every miss. Target: right page in the top 5 for 8 of 10.
 
 ## Tests
 
@@ -49,7 +69,7 @@ Tests use a tiny fake embedder and generated PDFs, so they run offline in about 
 | Phase | What | Status |
 |---|---|---|
 | 1. Ingest | PDF → page-tagged chunks → embeddings → Chroma | ✅ |
-| 2. Retrieve | top-k + `bge-reranker`, 10-question hit-rate check | next |
-| 3. Answer | Claude answers citing `[file, p. N]`, refuses without context | |
+| 2. Retrieve | top-k + `bge-reranker`, 10-question hit-rate check | ✅ |
+| 3. Answer | Claude answers citing `[file, p. N]`, refuses without context | next |
 | 4. UI + deploy | upload, chat, click a citation to see the page | |
 | 5. Polish | GIF, diagram, 20-question `eval/questions.jsonl` | |

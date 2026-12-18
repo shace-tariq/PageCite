@@ -68,3 +68,43 @@ def test_ingest_and_search_end_to_end(tmp_path):
     ingest_pdfs([pdf], cfg, emb)
     hits = search("refund policy return product", k=1, cfg=cfg, embedder=emb)
     assert hits[0]["source"] == "manual.pdf" and hits[0]["page"] == 2
+
+
+class FakeReranker:
+    """Scores by how many query words appear in the chunk: crude but deterministic."""
+
+    def score(self, query, texts):
+        q = {w.strip("?.,").lower() for w in query.split()}
+        return [float(sum(w.strip(".,").lower() in q for w in t.split())) for t in texts]
+
+
+def test_rerank_reorders_and_trims(tmp_path):
+    from ragdocs.retrieve import retrieve
+
+    cfg = Settings(chroma_dir=tmp_path / "chroma", chunk_words=30, chunk_overlap=5, candidates=10)
+    pdf = make_pdf(tmp_path / "m.pdf", [
+        "Bananas are yellow fruit grown in warm places.",
+        "Our refund policy allows returns within thirty days.",
+        "Shipping takes five days.",
+    ])
+    emb, rr = FakeEmbedder(), FakeReranker()
+    ingest_pdfs([pdf], cfg, emb)
+    hits = retrieve("refund returns thirty days", k=2, cfg=cfg, embedder=emb, reranker=rr)
+    assert len(hits) == 2
+    assert hits[0]["page"] == 2 and "rerank_score" in hits[0]
+    assert hits[0]["rerank_score"] >= hits[1]["rerank_score"]
+    plain = retrieve("refund", k=1, rerank=False, cfg=cfg, embedder=emb)
+    assert "rerank_score" not in plain[0]
+
+
+def test_eval_questions_match_sample_pdf(tmp_path):
+    import json
+    import sys
+    sys.path.insert(0, "scripts")
+    from make_sample_pdf import main as make_sample
+
+    pdf = make_sample(tmp_path / "northwind_handbook.pdf")
+    n_pages = len(extract_pages(pdf))
+    qs = [json.loads(l) for l in open("eval/retrieval_questions.jsonl", encoding="utf-8")]
+    assert len(qs) == 10 and n_pages == 10
+    assert all(q["source"] == "northwind_handbook.pdf" and 1 <= q["page"] <= n_pages for q in qs)

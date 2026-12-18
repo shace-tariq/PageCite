@@ -1,4 +1,7 @@
-"""Glue: ingest PDFs into the store, and run a plain top-k search."""
+"""Glue: ingest PDFs into the store, and run a plain top-k search.
+
+For the full two-stage search (embedding + reranker) use `ragdocs.retrieve.retrieve`.
+"""
 from __future__ import annotations
 
 from pathlib import Path
