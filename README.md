@@ -56,6 +56,18 @@ It builds a 10-page sample handbook (`scripts/make_sample_pdf.py`), asks the 10 
 questions in `eval/retrieval_questions.jsonl`, and prints hit@1, hit@5 and MRR with and
 without the reranker, plus every miss. Target: right page in the top 5 for 8 of 10.
 
+Results on the sample handbook (bge-small-en-v1.5, bge-reranker-base, 200-word chunks, 20 candidates):
+
+| Mode | hit@1 | hit@5 | MRR |
+|---|---|---|---|
+| Embedding only | 80% | 90% | 0.85 |
+| Embedding + rerank | **100%** | **100%** | **1.00** |
+
+The one embedding-only miss was *"Who do I go to with questions in my first week if I don't want
+to ask my boss?"*: the answer page says "buddy" and "manager", never "boss" or "questions in my
+first week", and the embedder missed it entirely; the reranker put it first. Caveat: each sample
+page fits in one chunk, so this is an easy test; a larger set from real PDFs comes in Phase 5.
+
 ## Tests
 
 ```powershell
