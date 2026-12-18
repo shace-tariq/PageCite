@@ -8,6 +8,8 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from ragdocs.env import load_env  # noqa: E402
+load_env()
 from ragdocs.pipeline import ingest_pdfs  # noqa: E402
 
 

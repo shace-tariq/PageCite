@@ -6,6 +6,7 @@ venv/
 data/chroma/
 data/chroma_eval/
 data/sample/
+data/uploads/
 data/pdfs/*
 !data/pdfs/.gitkeep
 .pytest_cache/

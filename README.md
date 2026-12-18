@@ -2,59 +2,71 @@
 
 Upload PDFs, ask questions, get answers that cite the exact page: `[handbook.pdf, p. 12]`.
 
-> Status: **Phase 2 of 5 done** (ingestion + two-stage retrieval). Cited answers, UI and deploy come next.
+> Ask a question, get an answer with `[file.pdf, p. 4]` citations you can click to see the page.
+> If the documents don't say, the app says so instead of guessing.
 
-## How it works (so far)
+## How it works
 
+```mermaid
+flowchart LR
+  PDF[PDF upload] --> P[PyMuPDF<br/>page by page]
+  P --> C[chunks ~200 words<br/>never cross a page]
+  C --> E[bge-small<br/>embeddings]
+  E --> DB[(Chroma on disk)]
+  Q[Question] --> QE[embed query]
+  QE --> DB
+  DB -->|top 20| R[bge-reranker<br/>cross-encoder]
+  R -->|top 5 chunks| L[Claude Haiku<br/>answer only from sources]
+  L --> V{citation check}
+  V -->|valid file+page| A[Answer + clickable pages]
+  V -->|none valid| X[I can't find that in the documents.]
 ```
-INGEST   PDF ──PyMuPDF──▶ pages (1-based) ──split per page──▶ chunks {text, source, page}
-                                                                 │ bge-small embeddings
-                                                                 ▼
-                                                       Chroma (on disk, cosine)
-                                                                 │
-SEARCH   question ──embed──▶ top 20 by cosine ──bge-reranker──▶ top 5, best first
-```
 
-**Why two stages:** the embedder scores the question and each chunk separately, which is fast
-enough to search everything but loose. The cross-encoder reranker reads question and chunk
-together, which is much more accurate but too slow for the whole store, so it only re-sorts
-the 20 best candidates.
+**Why two search stages:** the embedder scores the question and each chunk separately, which is fast
+enough to search everything but loose. The reranker reads the question and a chunk together, which is
+far more accurate but too slow for the whole store, so it only re-sorts the 20 best candidates.
 
-Chunks never cross a page boundary, so every chunk carries exactly one page number and
-citations are always correct. Chunk IDs are deterministic, and re-ingesting a file first
-removes its old chunks, so you can re-run ingestion safely.
+**Why citations can be trusted:** chunks never cross a page boundary, so each has exactly one page.
+The prompt forces `[file, p. N]` after every claim, then the code checks each citation against the
+chunks the model was actually shown. Made-up pages are dropped, and an answer with no valid citation
+is replaced by the refusal. Chunk IDs are deterministic and re-ingesting a file first removes its old
+chunks, so ingestion is safe to repeat.
 
-## Setup (Windows)
+## Setup
 
 ```powershell
 cd "C:\Users\shace\OneDrive\Desktop\ai projects\rag-chat-docs"
 python -m venv .venv
 .venv\Scripts\activate
 pip install -r requirements.txt
-```
-
-## Use
-
-```powershell
-# put PDFs in data\pdfs, then:
-python scripts\ingest.py data\pdfs
-python scripts\search.py "what does the warranty cover?" -k 5
-python scripts\search.py "what does the warranty cover?" --no-rerank   # compare
+copy .env.example .env      # then put your ANTHROPIC_API_KEY in .env
 ```
 
 The first run downloads the embedding model (~130 MB) and the reranker (~1.1 GB) from Hugging Face.
 For a smaller reranker set `RAG_RERANK_MODEL=cross-encoder/ms-marco-MiniLM-L-6-v2` (~90 MB).
 
-## Retrieval eval
+## Use
 
 ```powershell
-python scripts\eval_retrieval.py                     # sample handbook + 10 questions
-python scripts\eval_retrieval.py --pdfs data\pdfs --questions my_questions.jsonl
+streamlit run app.py                                    # the chat UI: upload PDFs or load the sample
+python scripts\ingest.py data\pdfs                      # or index from the command line
+python scripts\ask.py "How many days of annual leave do I get?"
+python scripts\search.py "annual leave" --no-rerank      # retrieval only, to compare
 ```
 
-It builds a 10-page sample handbook (`scripts/make_sample_pdf.py`), asks the 10 paraphrased
-questions in `eval/retrieval_questions.jsonl`, and prints hit@1, hit@5 and MRR with and
-without the reranker, plus every miss. Target: right page in the top 5 for 8 of 10.
+## Tests and evaluation
+
+```powershell
+pytest                                # 17 offline tests, about a second, no API key or models needed
+python scripts\eval_retrieval.py      # retrieval: is the right page in the top 5? (no API key)
+python scripts\eval_answers.py        # end to end on eval\questions.jsonl (needs API key, a few cents)
+```
+
+`eval/questions.jsonl` holds 25 questions about the sample handbook: 20 with the expected answer,
+key facts and page, and 5 the handbook cannot answer (the app must refuse). The evaluation dashboard
+project reuses it.
+
+### Retrieval results
 
 Results on the sample handbook (bge-small-en-v1.5, bge-reranker-base, 200-word chunks, 20 candidates):
 
@@ -66,7 +78,7 @@ Results on the sample handbook (bge-small-en-v1.5, bge-reranker-base, 200-word c
 The one embedding-only miss was *"Who do I go to with questions in my first week if I don't want
 to ask my boss?"*: the answer page says "buddy" and "manager", never "boss" or "questions in my
 first week", and the embedder missed it entirely; the reranker put it first. Caveat: each sample
-page fits in one chunk, so this is an easy test; a larger set from real PDFs comes in Phase 5.
+page fits in one chunk, so this is an easy test; try it on your own PDFs with `--pdfs`.
 
 ## Tests
 
@@ -76,12 +88,29 @@ pytest
 
 Tests use a tiny fake embedder and generated PDFs, so they run offline in about a second.
 
+### Answer results
+
+Not yet recorded here: `scripts/eval_answers.py` needs a live API key and has only been tested with a
+stand-in model. Run it once and paste the summary lines below.
+
+### Design notes
+
+- A rerank-score cutoff to skip the LLM on off-topic questions does not work here: reworded
+  in-document questions scored as low as 0.01 and off-topic ones as high as 0.03. The prompt's
+  refusal rule does that job. `RAG_MIN_RERANK_SCORE` exists but is off by default.
+- Words, not tokens, size the chunks (200 words, 40 overlap): simple and model-agnostic.
+- Scanned PDFs (images only) have no text layer and are skipped. OCR would be a future step.
+
+## Deploy
+
+See [DEPLOY.md](DEPLOY.md) (Hugging Face Spaces or Render, with a per-session question cap).
+
 ## Roadmap
 
 | Phase | What | Status |
 |---|---|---|
 | 1. Ingest | PDF → page-tagged chunks → embeddings → Chroma | ✅ |
-| 2. Retrieve | top-k + `bge-reranker`, 10-question hit-rate check | ✅ |
-| 3. Answer | Claude answers citing `[file, p. N]`, refuses without context | next |
-| 4. UI + deploy | upload, chat, click a citation to see the page | |
-| 5. Polish | GIF, diagram, 20-question `eval/questions.jsonl` | |
+| 2. Retrieve | top 20 + `bge-reranker`, 10-question hit-rate check | ✅ |
+| 3. Answer | Claude cites `[file, p. N]`, refuses without context, citations verified | ✅ |
+| 4. UI | Streamlit chat, upload, click a citation to see the page | ✅ |
+| 5. Polish | 25-question set, diagram, deploy docs | ✅ (demo GIF and live link pending) |
