@@ -18,6 +18,7 @@ load_env()
 
 from ragdocs.answer import REFUSAL, answer_question  # noqa: E402
 from ragdocs.config import settings  # noqa: E402
+from ragdocs.diagnostics import diagnostics  # noqa: E402
 from ragdocs.pipeline import ingest_pdfs  # noqa: E402
 from ragdocs.sample import build_sample_pdf  # noqa: E402
 from ragdocs.store import VectorStore  # noqa: E402
@@ -32,7 +33,11 @@ st.set_page_config(page_title="Chat with your documents", page_icon="📄", layo
 
 
 def indexed_sources() -> list[str]:
-    return VectorStore(settings.chroma_dir, settings.collection).sources()
+    try:
+        return VectorStore(settings.chroma_dir, settings.collection).sources()
+    except Exception as e:  # a broken index must not take the whole page down
+        st.error(f"Could not open the document index: {type(e).__name__}: {e}")
+        return []
 
 
 def ingest(paths: list[Path]) -> None:
@@ -73,6 +78,8 @@ with st.sidebar:
     st.divider()
     model_label = st.selectbox("Answer model", list(MODELS))
     st.caption("Switch to Sonnet only if Haiku's answers are weak.")
+    with st.expander("Diagnostics"):
+        st.json(diagnostics())
     if st.button("Clear chat", use_container_width=True):
         st.session_state.pop("messages", None)
         st.rerun()

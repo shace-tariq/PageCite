@@ -32,6 +32,21 @@ Things to know (not tested on a live deployment yet):
   would help; the Dockerfile does this for container hosts.
 - Python version is chosen under **Advanced settings**; use 3.11 or 3.12.
 
+### If the page shows repeated WebSocket errors
+
+`WebSocket connection to 'wss://....streamlit.app/~/+/_stcore/stream' failed` means the browser cannot
+reach a running app. It is not an error in the page's code, which would show as a red message in the page.
+Check, in this order:
+
+1. **Still building or restarting.** Open the app's dashboard at share.streamlit.io; wait until the status
+   is *Running*. The first build installs PyTorch and takes several minutes.
+2. **The browser or network.** Try a private window with extensions off, another browser, and another network
+   (not a VPN or a school/work network). Some of these block WebSockets.
+3. **A crash.** In the app, tap **Manage app** (bottom right) to read the logs. Look for `Killed`, `MemoryError`,
+   `ModuleNotFoundError`, or an install error near the top. Then **Reboot app** from the same menu.
+4. When the page does open, the sidebar **Diagnostics** box shows the Python version, the host's memory limit,
+   and whether the API key is set.
+
 ## Option B: Docker on any host (Render, Fly.io, Google Cloud Run, a VPS)
 
 The `Dockerfile` installs CPU-only PyTorch, bakes the models into the image, and listens on `$PORT`

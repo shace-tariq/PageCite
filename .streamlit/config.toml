@@ -1,0 +1,8 @@
+[server]
+# Streamlit's file watcher walks every imported module, including all of PyTorch, which costs memory
+# and CPU on a small host and is useless in production.
+fileWatcherType = "none"
+runOnSave = false
+
+[browser]
+gatherUsageStats = false
