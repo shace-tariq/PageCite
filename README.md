@@ -13,11 +13,11 @@ Upload PDFs, ask questions, get answers that cite the exact page: `[handbook.pdf
 flowchart LR
   PDF[PDF upload] --> P[PyMuPDF<br/>page by page]
   P --> C[chunks ~200 words<br/>never cross a page]
-  C --> E[bge-small<br/>embeddings]
+  C --> E[bge-small<br/>embeddings ONNX]
   E --> DB[(Chroma on disk)]
   Q[Question] --> QE[embed query]
   QE --> DB
-  DB -->|top 20| R[bge-reranker<br/>cross-encoder]
+  DB -->|top 20| R[cross-encoder<br/>reranker]
   R -->|top 5 chunks| L[Claude Haiku<br/>answer only from sources]
   L --> V{citation check}
   V -->|valid file+page| A[Answer + clickable pages]
@@ -42,12 +42,14 @@ chunks, so ingestion is safe to repeat.
 cd "C:\Users\shace\OneDrive\Desktop\ai projects\rag-chat-docs"
 python -m venv .venv
 .venv\Scripts\activate
-pip install -r requirements.txt
+pip install -r requirements-dev.txt
 copy .env.example .env      # then put your ANTHROPIC_API_KEY in .env
 ```
 
-The first run downloads the embedding model (~130 MB) and the reranker (~1.1 GB) from Hugging Face.
-For a smaller reranker set `RAG_RERANK_MODEL=cross-encoder/ms-marco-MiniLM-L-6-v2` (~90 MB).
+The first run downloads the embedding model (~130 MB) and the reranker (~80 MB) from Hugging Face.
+Models run on ONNX Runtime through `fastembed`, so there is no PyTorch install. Memory peaks around 0.5 GB with the defaults. For a more
+accurate but much larger reranker set `RAG_RERANK_MODEL=BAAI/bge-reranker-base` (~1 GB download, about
+2.2 GB of RAM in my test, so not for small hosts).
 
 ## Use
 
@@ -72,7 +74,7 @@ project reuses it.
 
 ### Retrieval results
 
-Results on the sample handbook (bge-small-en-v1.5, bge-reranker-base, 200-word chunks, 20 candidates):
+Results on the sample handbook (bge-small-en-v1.5; bge-reranker-base and ms-marco-MiniLM-L-6 both scored 100%, 200-word chunks, 20 candidates):
 
 | Mode | hit@1 | hit@5 | MRR |
 |---|---|---|---|

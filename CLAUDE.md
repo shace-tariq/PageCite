@@ -4,10 +4,10 @@ RAG "chat with your PDFs" app; every answer cites `[file, p. N]`. Portfolio proj
 
 ## Layout
 - `ragdocs/ingest.py` – PDF → `Chunk(text, source, page, chunk_index)`; chunks never cross pages
-- `ragdocs/embed.py` – sentence-transformers wrapper (BGE query prefix)
+- `ragdocs/embed.py` – fastembed (ONNX, no PyTorch) wrapper, BGE query prefix
 - `ragdocs/store.py` – Chroma persistent store (`data/chroma/`), cosine
 - `ragdocs/pipeline.py` – `ingest_pdfs()`, `search()`; both accept an `embedder` for tests
-- `ragdocs/rerank.py` – cross-encoder `Reranker` (bge-reranker-base)
+- `ragdocs/rerank.py` – fastembed cross-encoder `Reranker` (default MiniLM-L-6, optional bge-reranker-base)
 - `ragdocs/retrieve.py` – `retrieve()`: top `candidates` by cosine → rerank → top `top_k`; use this, not `search()`
 - `eval/retrieval_questions.jsonl` + `scripts/eval_retrieval.py` – hit@k/MRR on the sample handbook
 - `ragdocs/answer.py` – `answer_question()`: prompt, Claude call, citation validation, refusal fallback
@@ -20,7 +20,7 @@ RAG "chat with your PDFs" app; every answer cites `[file, p. N]`. Portfolio proj
 - `tests/` – offline tests with `FakeEmbedder` / `FakeReranker`
 
 ## Commands
-- `pip install -r requirements.txt`
+- `pip install -r requirements-dev.txt` (runtime deps are in `requirements.txt`; keep it free of PyTorch, the free host cannot install it in time)
 - `pytest`
 - `python scripts/ingest.py data/pdfs`
 - `python scripts/search.py "question" -k 5`

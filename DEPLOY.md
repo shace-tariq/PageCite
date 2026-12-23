@@ -15,7 +15,6 @@ You need an Anthropic API key. **Never commit it.** Put it in the host's secret 
    ```toml
    ANTHROPIC_API_KEY = "sk-ant-..."
    RAG_MAX_QUESTIONS = "15"
-   RAG_RERANK_MODEL = "cross-encoder/ms-marco-MiniLM-L-6-v2"
    ```
    Top-level secrets are also exposed to the app as environment variables, which is how `ragdocs`
    reads them. `RAG_MAX_QUESTIONS` stops a public demo from running up your bill.
@@ -23,13 +22,14 @@ You need an Anthropic API key. **Never commit it.** Put it in the host's secret 
    minutes.
 
 Things to know (not tested on a live deployment yet):
-- **Memory is limited on the free tier.** I haven't confirmed the exact figure. That is why step 3
-  switches to the ~90 MB MiniLM reranker instead of `bge-reranker-base` (~1.1 GB). If the app still
-  runs out of memory, see the app logs in the Community Cloud dashboard.
+- **Memory is limited on the free tier.** I haven't confirmed the exact figure; the sidebar **Diagnostics**
+  box shows the real limit once the app opens. The app runs on ONNX Runtime (no PyTorch) with small
+  models: in my test, peak memory was about 0.5 GB (after loading the models and asking a question). The
+  larger `BAAI/bge-reranker-base` needed about 2.2 GB, so don't use it on the free tier.
 - **The index is not kept.** The disk is wiped on restart and the app sleeps after a period of
   inactivity, so visitors click **Load sample handbook** or upload their own PDF each time.
-- `sentence-transformers` pulls in a large PyTorch build, so installs are slow. A CPU-only torch pin
-  would help; the Dockerfile does this for container hosts.
+- Dependencies are deliberately light (`requirements.txt` has no PyTorch). An earlier version used
+  `sentence-transformers`, whose PyTorch download made the first build take 12+ minutes and stall.
 - Python version is chosen under **Advanced settings**; use 3.11 or 3.12.
 
 ### If the page shows repeated WebSocket errors
@@ -39,7 +39,7 @@ reach a running app. It is not an error in the page's code, which would show as 
 Check, in this order:
 
 1. **Still building or restarting.** Open the app's dashboard at share.streamlit.io; wait until the status
-   is *Running*. The first build installs PyTorch and takes several minutes.
+   is *Running*. The first build installs the requirements and downloads two small models; allow a few minutes.
 2. **The browser or network.** Try a private window with extensions off, another browser, and another network
    (not a VPN or a school/work network). Some of these block WebSockets.
 3. **A crash.** In the app, tap **Manage app** (bottom right) to read the logs. Look for `Killed`, `MemoryError`,
@@ -49,13 +49,12 @@ Check, in this order:
 
 ## Option B: Docker on any host (Render, Fly.io, Google Cloud Run, a VPS)
 
-The `Dockerfile` installs CPU-only PyTorch, bakes the models into the image, and listens on `$PORT`
+The `Dockerfile` installs the requirements, bakes the models into the image, and listens on `$PORT`
 (default 7860). Set `ANTHROPIC_API_KEY` and `RAG_MAX_QUESTIONS` as environment variables on the host.
 It has not been built yet on the author's machine; if a step fails, the log line says which package.
 
-On Render, free web services have 512 MB RAM, which is too small for the default reranker. Use a paid
-instance, or set `RAG_RERANK_MODEL=cross-encoder/ms-marco-MiniLM-L-6-v2` and remove the `CrossEncoder`
-download from the Dockerfile.
+On Render, free web services have 512 MB RAM. The app should be close to that limit with the default small
+models; if it is killed, use a paid instance.
 
 ## Hugging Face Spaces
 
