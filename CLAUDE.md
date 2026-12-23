@@ -10,7 +10,8 @@ RAG "chat with your PDFs" app; every answer cites `[file, p. N]`. Portfolio proj
 - `ragdocs/rerank.py` – fastembed cross-encoder `Reranker` (default MiniLM-L-6, optional bge-reranker-base)
 - `ragdocs/retrieve.py` – `retrieve()`: top `candidates` by cosine → rerank → top `top_k`; use this, not `search()`
 - `eval/retrieval_questions.jsonl` + `scripts/eval_retrieval.py` – hit@k/MRR on the sample handbook
-- `ragdocs/answer.py` – `answer_question()`: prompt, Claude call, citation validation, refusal fallback
+- `ragdocs/llm.py` – answer model behind one interface: Claude (`AnthropicLLM`) or Gemini free tier (`GeminiLLM`, plain HTTPS); `RAG_PROVIDER`
+- `ragdocs/answer.py` – `answer_question()`: prompt, model call, citation validation, refusal fallback
 - `ragdocs/support.py` – `claim_supported()`: does the cited page contain the sentence's numbers, names and most words
 - `ragdocs/viewer.py` – `render_page()` PDF page → PNG; `ragdocs/sample.py` – demo handbook; `ragdocs/env.py` – .env loader
 - `app.py` – Streamlit UI (`streamlit run app.py`); `Dockerfile` + `DEPLOY.md` for hosting
@@ -31,5 +32,6 @@ RAG "chat with your PDFs" app; every answer cites `[file, p. N]`. Portfolio proj
 - Keep page numbers 1-based and exact; never merge text across pages.
 - In-app answers: Haiku 5.5 at low effort by default (cost), Sonnet 5.5 if weak.
 - `eval/questions.jsonl` is reused by project 3 (eval dashboard); keep its schema: id, question, expected_answer, source, page, keywords, answerable.
-- Answer requests must keep `output_config={"effort": "low"}` and max_tokens 4000: Haiku 5.5 thinking counts toward max_tokens.
+- Gemini and Claude must go through the same prompt and citation checks; never add a provider path that skips them.
+- Answer requests to Claude must keep `output_config={"effort": "low"}` and max_tokens 4000: Haiku 5.5 thinking counts toward max_tokens.
 - Never commit `.env` or API keys. Answers must be grounded: don't loosen the citation check in `answer.py`.

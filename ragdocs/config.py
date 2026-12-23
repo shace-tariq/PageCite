@@ -18,7 +18,12 @@ class Settings:
     rerank_model: str = os.getenv("RAG_RERANK_MODEL", "Xenova/ms-marco-MiniLM-L-6-v2")
     candidates: int = int(os.getenv("RAG_CANDIDATES", "20"))
     top_k: int = int(os.getenv("RAG_TOP_K", "5"))
-    # Answering. Haiku at low cost is plenty for grounded Q&A; switch to Sonnet if answers are weak.
+    # Which model writes answers: "auto" uses Anthropic if ANTHROPIC_API_KEY is set, else Gemini if
+    # GEMINI_API_KEY is set. See ragdocs/llm.py.
+    provider: str = os.getenv("RAG_PROVIDER", "auto")
+    # Gemini has a free tier. Names change over time: if you get a 404, set this to a current Flash model.
+    gemini_model: str = os.getenv("RAG_GEMINI_MODEL", "gemini-3.5-flash-lite")
+    # Answering (Claude). Haiku at low cost is plenty for grounded Q&A; switch to Sonnet if answers are weak.
     answer_model: str = os.getenv("RAG_ANSWER_MODEL", "claude-haiku-5-5")
     # Haiku 5.5 thinks by default and thinking tokens count toward max_tokens, so a small cap can be
     # eaten by thinking and leave no visible answer. Low effort keeps thinking short; 4000 leaves room.

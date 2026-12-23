@@ -45,6 +45,15 @@ def _version(pkg: str) -> str:
         return "not installed"
 
 
+def _provider() -> str:
+    from .config import settings
+    from .llm import pick_provider
+    try:
+        return pick_provider(settings)
+    except RuntimeError as e:
+        return f"none ({e})"
+
+
 def diagnostics() -> dict[str, str]:
     rss, limit = rss_mb(), memory_limit_mb()
     return {
@@ -58,5 +67,7 @@ def diagnostics() -> dict[str, str]:
         "memory now": f"{rss:.0f} MB" if rss is not None else "unknown",
         "memory limit": f"{limit:.0f} MB" if limit is not None else "unknown/none",
         "ANTHROPIC_API_KEY": "set" if os.getenv("ANTHROPIC_API_KEY") else "NOT SET",
+        "GEMINI_API_KEY": "set" if (os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY")) else "NOT SET",
+        "answer provider": _provider(),
         "rerank model": os.getenv("RAG_RERANK_MODEL", "(default bge-reranker-base)"),
     }

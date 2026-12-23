@@ -3,7 +3,8 @@
 The app is one Streamlit process plus an on-disk Chroma folder. **Free route: Streamlit Community
 Cloud.** Anything that runs Docker also works with the included `Dockerfile`.
 
-You need an Anthropic API key. **Never commit it.** Put it in the host's secret settings.
+You need an answer-model key: a **free Gemini key** from [aistudio.google.com/apikey](https://aistudio.google.com/apikey)
+(sign in with a Google account, tap **Create API key**), or an Anthropic key if you prefer Claude. **Never commit it.** Put it in the host's secret settings.
 
 ## Option A (free): Streamlit Community Cloud
 
@@ -13,7 +14,7 @@ You need an Anthropic API key. **Never commit it.** Put it in the host's secret 
    pick the repo, branch `main`, main file `app.py`.
 3. In **Advanced settings → Secrets** paste (TOML):
    ```toml
-   ANTHROPIC_API_KEY = "sk-ant-..."
+   GEMINI_API_KEY = "paste-your-gemini-key-here"
    RAG_MAX_QUESTIONS = "15"
    ```
    Top-level secrets are also exposed to the app as environment variables, which is how `ragdocs`
@@ -50,7 +51,7 @@ Check, in this order:
 ## Option B: Docker on any host (Render, Fly.io, Google Cloud Run, a VPS)
 
 The `Dockerfile` installs the requirements, bakes the models into the image, and listens on `$PORT`
-(default 7860). Set `ANTHROPIC_API_KEY` and `RAG_MAX_QUESTIONS` as environment variables on the host.
+(default 7860). Set `GEMINI_API_KEY` (or `ANTHROPIC_API_KEY`) and `RAG_MAX_QUESTIONS` as environment variables on the host.
 It has not been built yet on the author's machine; if a step fails, the log line says which package.
 
 On Render, free web services have 512 MB RAM. The app should be close to that limit with the default small
@@ -75,5 +76,7 @@ app_port: 7860
 
 ## Cost
 
-Answers use Claude Haiku 5.5 at low effort: roughly 1.5k input tokens and a few hundred output tokens
-per question, a small fraction of a cent. Embedding and reranking run locally and cost nothing per query.
+With Gemini's free tier, answers cost nothing but are rate limited (Google does not publish fixed limits;
+they are shown in AI Studio), and Google may use free-tier prompts to improve its products. With Claude
+Haiku 5.5 at low effort, a question uses roughly 1.5k input tokens and a few hundred output tokens, a small
+fraction of a cent. Embedding and reranking run locally and cost nothing per query.

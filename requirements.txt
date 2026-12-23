@@ -3,3 +3,4 @@ fastembed>=0.5
 chromadb>=0.5
 anthropic>=0.40
 streamlit>=1.40
+requests>=2.31

@@ -18,7 +18,7 @@ flowchart LR
   Q[Question] --> QE[embed query]
   QE --> DB
   DB -->|top 20| R[cross-encoder<br/>reranker]
-  R -->|top 5 chunks| L[Claude Haiku<br/>answer only from sources]
+  R -->|top 5 chunks| L[Gemini (free) or Claude<br/>answer only from sources]
   L --> V{citation check}
   V -->|valid file+page| A[Answer + clickable pages]
   V -->|none valid| X[I can't find that in the documents.]
@@ -43,13 +43,28 @@ cd "C:\Users\shace\OneDrive\Desktop\ai projects\rag-chat-docs"
 python -m venv .venv
 .venv\Scripts\activate
 pip install -r requirements-dev.txt
-copy .env.example .env      # then put your ANTHROPIC_API_KEY in .env
+copy .env.example .env      # then add GEMINI_API_KEY (free) or ANTHROPIC_API_KEY
 ```
 
 The first run downloads the embedding model (~130 MB) and the reranker (~80 MB) from Hugging Face.
 Models run on ONNX Runtime through `fastembed`, so there is no PyTorch install. Memory peaks around 0.5 GB with the defaults. For a more
 accurate but much larger reranker set `RAG_RERANK_MODEL=BAAI/bge-reranker-base` (~1 GB download, about
 2.2 GB of RAM in my test, so not for small hosts).
+
+## Choosing the answer model
+
+Retrieval runs locally and is free. Only the final answer needs a language model, and there are two options:
+
+| Provider | Key | Cost | Default model |
+|---|---|---|---|
+| **Gemini** (Google) | `GEMINI_API_KEY`, free at [aistudio.google.com/apikey](https://aistudio.google.com/apikey) | free tier, rate limited | `gemini-3.5-flash-lite` |
+| **Claude** (Anthropic) | `ANTHROPIC_API_KEY` | paid, a small fraction of a cent per question | `claude-haiku-5-5` |
+
+`RAG_PROVIDER=auto` (default) uses Claude if its key is set, otherwise Gemini. Force one with
+`RAG_PROVIDER=gemini` or `anthropic`. Both go through the same prompt and the same citation checks, so
+a made-up or wrong-page citation is dropped whichever model wrote it. Gemini model names change; if you
+get a "model not found" error, set `RAG_GEMINI_MODEL` to a current Flash model. On Gemini's free tier,
+Google may use prompts to improve its products, so don't upload private documents.
 
 ## Use
 
@@ -63,9 +78,9 @@ python scripts\search.py "annual leave" --no-rerank      # retrieval only, to co
 ## Tests and evaluation
 
 ```powershell
-pytest                                # 35 offline tests, about a second, no API key or models needed
+pytest                                # 46 offline tests, about a second, no API key or models needed
 python scripts\eval_retrieval.py      # retrieval: is the right page in the top 5? (no API key)
-python scripts\eval_answers.py        # end to end on eval\questions.jsonl (needs API key, a few cents)
+python scripts\eval_answers.py        # end to end on eval\questions.jsonl (needs a Gemini or Claude key)
 ```
 
 `eval/questions.jsonl` holds 25 questions about the sample handbook: 20 with the expected answer,
@@ -104,7 +119,7 @@ stand-in model. Run it once and paste the summary lines below.
 - A rerank-score cutoff to skip the LLM on off-topic questions does not work here: reworded
   in-document questions scored as low as 0.01 and off-topic ones as high as 0.03. The prompt's
   refusal rule does that job. `RAG_MIN_RERANK_SCORE` exists but is off by default.
-- Haiku 5.5 thinks by default and thinking tokens count toward `max_tokens`, so requests use `effort: low`
+- Claude: Haiku 5.5 thinks by default and thinking tokens count toward `max_tokens`, so requests use `effort: low`
   and a 4000-token cap (`RAG_ANSWER_EFFORT`, `RAG_ANSWER_MAX_TOKENS`). A cut-off answer is reported as such, never as a refusal.
 - The support check is a cheap word-overlap heuristic, not a proof. On the sample handbook it accepted
   the right page for 20 of 20 expected answers and rejected the wrong page for 179 of 180 pairs (the one

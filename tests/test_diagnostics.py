@@ -9,8 +9,13 @@ def test_diagnostics_reports_facts_without_leaking_the_key(monkeypatch):
     assert d["ANTHROPIC_API_KEY"] == "set"
     assert "sk-ant-secret-value" not in " ".join(d.values())
     assert d["python"] and d["sqlite"]
+    monkeypatch.setenv("GEMINI_API_KEY", "AIza-secret-gemini")
+    d = diagnostics()
+    assert d["GEMINI_API_KEY"] == "set" and d["answer provider"] == "anthropic"
+    assert "AIza-secret-gemini" not in " ".join(d.values())
     monkeypatch.delenv("ANTHROPIC_API_KEY")
-    assert diagnostics()["ANTHROPIC_API_KEY"] == "NOT SET"
+    d = diagnostics()
+    assert d["ANTHROPIC_API_KEY"] == "NOT SET" and d["answer provider"] == "gemini"
 
 
 def test_memory_helpers_are_numbers_or_none():

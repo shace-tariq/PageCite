@@ -10,11 +10,11 @@ Three layers keep answers honest:
 """
 from __future__ import annotations
 
-import os
 import re
 from dataclasses import dataclass, field
 
 from .config import Settings, settings as default_settings
+from .llm import AnthropicLLM, answer_model_name, make_llm
 from .retrieve import retrieve
 from .support import claim_before, claim_supported
 
@@ -102,16 +102,12 @@ def parse_citations(text: str, allowed: set[tuple[str, int]], page_texts: dict[t
     return valid, invalid, unsupported
 
 
-def _client():
-    import anthropic  # lazy: tests and ingestion don't need it
-    if not os.getenv("ANTHROPIC_API_KEY"):
-        raise RuntimeError("ANTHROPIC_API_KEY is not set. Copy .env.example to .env and add your key.")
-    return anthropic.Anthropic()
-
-
 def answer_question(question: str, *, cfg: Settings = default_settings, hits: list[dict] | None = None,
-                    client=None, history: list[dict] | None = None, **retrieve_kwargs) -> Answer:
-    """Retrieve, ask Claude, validate citations. `client` is any object with `.messages.create`.
+                    client=None, llm=None, history: list[dict] | None = None, **retrieve_kwargs) -> Answer:
+    """Retrieve, ask the model, validate citations.
+
+    The model is chosen by `cfg.provider` (Claude or Gemini, see `ragdocs.llm`). Tests can pass `llm`
+    (anything with `.complete(system, messages, cfg)`) or `client` (an Anthropic-style client, wrapped).
 
     `history` is prior chat turns as [{"role": "user"|"assistant", "content": str}, ...]. It is passed
     for conversational flow only; facts must still come from the sources of the current turn.
@@ -122,17 +118,16 @@ def answer_question(question: str, *, cfg: Settings = default_settings, hits: li
 
     user = f"{format_sources(hits)}\n\nQuestion: {question}"
     messages = [*(history or []), {"role": "user", "content": user}]
-    client = client or _client()
-    resp = client.messages.create(model=cfg.answer_model, max_tokens=cfg.answer_max_tokens,
-                                  output_config={"effort": cfg.answer_effort},
-                                  system=SYSTEM_PROMPT, messages=messages)
-    text = "".join(b.text for b in resp.content if getattr(b, "type", "text") == "text").strip()
-    usage = getattr(resp, "usage", None)
-    tokens = (getattr(usage, "input_tokens", 0), getattr(usage, "output_tokens", 0))
-    stop = getattr(resp, "stop_reason", None)
+    llm = llm or (AnthropicLLM(client) if client is not None else make_llm(cfg))
+    res = llm.complete(SYSTEM_PROMPT, messages, cfg)
+    text, stop, tokens = res.text, res.stop_reason, (res.input_tokens, res.output_tokens)
+    model = res.model or answer_model_name(cfg)
+    if stop == "refusal" and not text:
+        return Answer(question, REFUSAL, True, sources=hits, model=model, input_tokens=tokens[0],
+                      output_tokens=tokens[1])
     if stop == "max_tokens" and not text:
         # Thinking used the whole budget: say so instead of pretending the documents had no answer.
-        return Answer(question, CUT_OFF, False, sources=hits, model=cfg.answer_model, truncated=True,
+        return Answer(question, CUT_OFF, False, sources=hits, model=model, truncated=True,
                       input_tokens=tokens[0], output_tokens=tokens[1])
 
     allowed = {(h["source"], h["page"]) for h in hits}
@@ -144,5 +139,5 @@ def answer_question(question: str, *, cfg: Settings = default_settings, hits: li
     refused = text.startswith(REFUSAL) or not valid
     if refused:
         text, valid = REFUSAL, []
-    return Answer(question, text, refused, valid, invalid, unsupported, hits, cfg.answer_model,
+    return Answer(question, text, refused, valid, invalid, unsupported, hits, model,
                   truncated=stop == "max_tokens", input_tokens=tokens[0], output_tokens=tokens[1])

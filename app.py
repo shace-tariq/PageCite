@@ -19,13 +19,15 @@ load_env()
 from ragdocs.answer import REFUSAL, answer_question  # noqa: E402
 from ragdocs.config import settings  # noqa: E402
 from ragdocs.diagnostics import diagnostics  # noqa: E402
+from ragdocs.llm import pick_provider  # noqa: E402
 from ragdocs.pipeline import ingest_pdfs  # noqa: E402
 from ragdocs.sample import build_sample_pdf  # noqa: E402
 from ragdocs.store import VectorStore  # noqa: E402
 from ragdocs.viewer import render_page  # noqa: E402
 
 UPLOADS = ROOT / "data" / "uploads"
-MODELS = {"Haiku 5.5 (cheapest)": "claude-haiku-5-5", "Sonnet 5.5 (stronger)": "claude-sonnet-5-5"}
+CLAUDE_MODELS = {"Haiku 5.5 (cheapest)": "claude-haiku-5-5", "Sonnet 5.5 (stronger)": "claude-sonnet-5-5"}
+GEMINI_MODELS = ["gemini-3.5-flash-lite", "gemini-3.8-flash"]  # free-tier Flash models; names change over time
 MAX_QUESTIONS = int(os.getenv("RAG_MAX_QUESTIONS", "0"))  # per browser session; 0 = unlimited (set on a public demo)
 HISTORY_TURNS = 4  # earlier messages sent to the model; keeps token cost flat in long chats
 
@@ -76,8 +78,20 @@ with st.sidebar:
     srcs = indexed_sources()
     st.caption("Indexed: " + (", ".join(srcs) if srcs else "nothing yet"))
     st.divider()
-    model_label = st.selectbox("Answer model", list(MODELS))
-    st.caption("Switch to Sonnet only if Haiku's answers are weak.")
+    try:
+        provider = pick_provider(settings)
+    except RuntimeError as e:
+        provider = None
+        st.error(str(e))
+    cfg = settings
+    if provider == "gemini":
+        options = list(dict.fromkeys([settings.gemini_model, *GEMINI_MODELS]))
+        cfg = replace(settings, gemini_model=st.selectbox("Answer model (Gemini, free tier)", options))
+        st.caption("Free-tier prompts may be used by Google to improve its products: don't upload private documents.")
+    elif provider == "anthropic":
+        label = st.selectbox("Answer model (Claude)", list(CLAUDE_MODELS))
+        cfg = replace(settings, answer_model=CLAUDE_MODELS[label])
+        st.caption("Switch to Sonnet only if Haiku's answers are weak.")
     with st.expander("Diagnostics"):
         st.json(diagnostics())
     if st.button("Clear chat", use_container_width=True):
@@ -97,13 +111,12 @@ asked = sum(m["role"] == "user" for m in messages)
 limit_hit = bool(MAX_QUESTIONS) and asked >= MAX_QUESTIONS
 if limit_hit:
     st.info(f"Demo limit reached ({MAX_QUESTIONS} questions per session). Clear the chat to start again.")
-if question := st.chat_input("Ask about your documents", disabled=not srcs or limit_hit):
+if question := st.chat_input("Ask about your documents", disabled=not srcs or limit_hit or provider is None):
     messages.append({"role": "user", "content": question})
     with st.chat_message("user"):
         st.markdown(question)
     with st.chat_message("assistant"):
         try:
-            cfg = replace(settings, answer_model=MODELS[model_label])
             history = [{"role": m["role"], "content": m["content"]} for m in messages[:-1][-HISTORY_TURNS:]]
             with st.spinner("Searching and reading..."):
                 ans = answer_question(question, cfg=cfg, history=history)
