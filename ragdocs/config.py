@@ -20,7 +20,11 @@ class Settings:
     top_k: int = int(os.getenv("RAG_TOP_K", "5"))
     # Answering. Haiku at low cost is plenty for grounded Q&A; switch to Sonnet if answers are weak.
     answer_model: str = os.getenv("RAG_ANSWER_MODEL", "claude-haiku-5-5")
-    answer_max_tokens: int = int(os.getenv("RAG_ANSWER_MAX_TOKENS", "700"))
+    # Haiku 5.5 thinks by default and thinking tokens count toward max_tokens, so a small cap can be
+    # eaten by thinking and leave no visible answer. Low effort keeps thinking short; 4000 leaves room.
+    # (`effort` is supported by Haiku 5.5 and Sonnet 5.x; an older model such as Haiku 4.5 rejects it.)
+    answer_effort: str = os.getenv("RAG_ANSWER_EFFORT", "low")
+    answer_max_tokens: int = int(os.getenv("RAG_ANSWER_MAX_TOKENS", "4000"))
     # Optional pre-filter: skip the LLM call when the best rerank score is below this.
     # Off by default (0.0): on the sample handbook, reworded in-document questions scored as low as
     # 0.01 while off-topic ones scored up to 0.03, so a score cutoff cannot separate them. The

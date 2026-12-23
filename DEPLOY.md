@@ -1,41 +1,65 @@
 # Deploying the demo
 
-The app is one Streamlit process plus an on-disk Chroma folder, so any host that runs a Docker
-container works. Two tested-on-paper options below. The Dockerfile has not been built on the
-author's machine yet; if a step fails, the log line will say which package, and the fix is usually
-a pin in `requirements.txt`.
+The app is one Streamlit process plus an on-disk Chroma folder. **Free route: Streamlit Community
+Cloud.** Anything that runs Docker also works with the included `Dockerfile`.
 
 You need an Anthropic API key. **Never commit it.** Put it in the host's secret settings.
 
-## Option A: Hugging Face Spaces (free CPU)
+## Option A (free): Streamlit Community Cloud
 
-1. Create a Space: SDK **Docker**, hardware *CPU basic*.
-2. In the Space's *Settings → Variables and secrets* add the secret `ANTHROPIC_API_KEY`, and the
-   variable `RAG_MAX_QUESTIONS=15` so a public demo can't run up your bill.
-3. The Space repo needs this block at the very top of its `README.md` (keep your GitHub README
-   without it):
-   ```yaml
-   ---
-   title: Chat with your documents
-   emoji: 📄
-   sdk: docker
-   app_port: 7860
-   ---
+1. Push the repo to GitHub (a public or private repo works; private needs extra GitHub permissions
+   that Streamlit asks for).
+2. Go to [share.streamlit.io](https://share.streamlit.io), sign in with GitHub, choose **Create app**,
+   pick the repo, branch `main`, main file `app.py`.
+3. In **Advanced settings → Secrets** paste (TOML):
+   ```toml
+   ANTHROPIC_API_KEY = "sk-ant-..."
+   RAG_MAX_QUESTIONS = "15"
+   RAG_RERANK_MODEL = "cross-encoder/ms-marco-MiniLM-L-6-v2"
    ```
-4. Push this repo to the Space (`git remote add space https://huggingface.co/spaces/<you>/<name>`).
-5. First build takes ~10 minutes because it bakes in the models.
+   Top-level secrets are also exposed to the app as environment variables, which is how `ragdocs`
+   reads them. `RAG_MAX_QUESTIONS` stops a public demo from running up your bill.
+4. Deploy. The first start installs the requirements and downloads the models, so allow several
+   minutes.
 
-Spaces' disk is wiped on restart, which is fine for a demo: visitors click **Load sample handbook**
-or upload their own PDF.
+Things to know (not tested on a live deployment yet):
+- **Memory is limited on the free tier.** I haven't confirmed the exact figure. That is why step 3
+  switches to the ~90 MB MiniLM reranker instead of `bge-reranker-base` (~1.1 GB). If the app still
+  runs out of memory, see the app logs in the Community Cloud dashboard.
+- **The index is not kept.** The disk is wiped on restart and the app sleeps after a period of
+  inactivity, so visitors click **Load sample handbook** or upload their own PDF each time.
+- `sentence-transformers` pulls in a large PyTorch build, so installs are slow. A CPU-only torch pin
+  would help; the Dockerfile does this for container hosts.
+- Python version is chosen under **Advanced settings**; use 3.11 or 3.12.
 
-## Option B: Render
+## Option B: Docker on any host (Render, Fly.io, Google Cloud Run, a VPS)
 
-New *Web Service* from the GitHub repo, runtime **Docker**, add `ANTHROPIC_API_KEY` and
-`RAG_MAX_QUESTIONS` as environment variables. The free tier has 512 MB RAM, which is too small for
-the reranker (~1.1 GB). Use a paid instance, or set `RAG_RERANK_MODEL=cross-encoder/ms-marco-MiniLM-L-6-v2`
-(~90 MB) and remove the reranker download line from the Dockerfile.
+The `Dockerfile` installs CPU-only PyTorch, bakes the models into the image, and listens on `$PORT`
+(default 7860). Set `ANTHROPIC_API_KEY` and `RAG_MAX_QUESTIONS` as environment variables on the host.
+It has not been built yet on the author's machine; if a step fails, the log line says which package.
+
+On Render, free web services have 512 MB RAM, which is too small for the default reranker. Use a paid
+instance, or set `RAG_RERANK_MODEL=cross-encoder/ms-marco-MiniLM-L-6-v2` and remove the `CrossEncoder`
+download from the Dockerfile.
+
+## Hugging Face Spaces
+
+Not recommended as the free route right now. Community reports from October 2026 say new free
+accounts could not create CPU Basic Spaces or pick the Docker and Gradio SDKs without a paid plan
+([forum thread](https://discuss.huggingface.co/t/new-free-accounts-cannot-create-cpu-basic-gradio-spaces-only-zerogpu-available/177629)).
+That may have changed, so check when you create one. If it works, use the Docker SDK with the
+`Dockerfile`, and put this at the very top of the Space's `README.md`:
+
+```yaml
+---
+title: Chat with your documents
+emoji: 📄
+sdk: docker
+app_port: 7860
+---
+```
 
 ## Cost
 
-Answers use Claude Haiku 5.5: roughly 1.5k input tokens and 150 output tokens per question, which
-is a small fraction of a cent. Embedding and reranking run locally and cost nothing per query.
+Answers use Claude Haiku 5.5 at low effort: roughly 1.5k input tokens and a few hundred output tokens
+per question, a small fraction of a cent. Embedding and reranking run locally and cost nothing per query.

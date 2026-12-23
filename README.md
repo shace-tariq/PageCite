@@ -57,7 +57,7 @@ python scripts\search.py "annual leave" --no-rerank      # retrieval only, to co
 ## Tests and evaluation
 
 ```powershell
-pytest                                # 17 offline tests, about a second, no API key or models needed
+pytest                                # 24 offline tests, about a second, no API key or models needed
 python scripts\eval_retrieval.py      # retrieval: is the right page in the top 5? (no API key)
 python scripts\eval_answers.py        # end to end on eval\questions.jsonl (needs API key, a few cents)
 ```
@@ -98,12 +98,16 @@ stand-in model. Run it once and paste the summary lines below.
 - A rerank-score cutoff to skip the LLM on off-topic questions does not work here: reworded
   in-document questions scored as low as 0.01 and off-topic ones as high as 0.03. The prompt's
   refusal rule does that job. `RAG_MIN_RERANK_SCORE` exists but is off by default.
+- Haiku 5.5 thinks by default and thinking tokens count toward `max_tokens`, so requests use `effort: low`
+  and a 4000-token cap (`RAG_ANSWER_EFFORT`, `RAG_ANSWER_MAX_TOKENS`). A cut-off answer is reported as such, never as a refusal.
+- Citation file names are matched loosely (case, a missing `.pdf`, spaces vs underscores), because small
+  models often change the spelling; the page must still match a retrieved chunk of that file.
 - Words, not tokens, size the chunks (200 words, 40 overlap): simple and model-agnostic.
 - Scanned PDFs (images only) have no text layer and are skipped. OCR would be a future step.
 
 ## Deploy
 
-See [DEPLOY.md](DEPLOY.md) (Hugging Face Spaces or Render, with a per-session question cap).
+See [DEPLOY.md](DEPLOY.md): Streamlit Community Cloud (free), or the Dockerfile on Render/Fly/Cloud Run, with a per-session question cap.
 
 ## Roadmap
 

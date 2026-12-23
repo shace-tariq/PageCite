@@ -1,6 +1,6 @@
 from types import SimpleNamespace
 
-from ragdocs.answer import REFUSAL, answer_question, format_sources, parse_citations
+from ragdocs.answer import CUT_OFF, REFUSAL, answer_question, format_sources, parse_citations
 from ragdocs.config import Settings
 
 HITS = [
@@ -10,13 +10,16 @@ HITS = [
 
 
 class FakeClient:
-    def __init__(self, reply):
-        self.reply, self.calls = reply, []
+    def __init__(self, reply, stop_reason="end_turn"):
+        self.reply, self.stop_reason, self.calls = reply, stop_reason, []
         self.messages = self
 
     def create(self, **kw):
         self.calls.append(kw)
-        return SimpleNamespace(content=[SimpleNamespace(type="text", text=self.reply)],
+        content = [SimpleNamespace(type="thinking", thinking="")]
+        if self.reply:
+            content.append(SimpleNamespace(type="text", text=self.reply))
+        return SimpleNamespace(content=content, stop_reason=self.stop_reason,
                                usage=SimpleNamespace(input_tokens=100, output_tokens=20))
 
 
@@ -92,3 +95,53 @@ def test_eval_scoring():
     refusal = Answer("q", REFUSAL, True)
     assert not score(q, refusal)["ok"]
     assert score({"answerable": False}, refusal)["ok"] and not score({"answerable": False}, good)["ok"]
+
+
+def test_request_uses_low_effort_and_roomy_token_cap():
+    _, c = ask("27 days [hb.pdf, p. 3].")
+    kw = c.calls[0]
+    assert kw["output_config"] == {"effort": "low"}
+    assert kw["max_tokens"] == 4000
+
+
+def test_file_name_spelling_variants_still_count():
+    # A different capitalisation, a missing .pdf, a path or spaces instead of underscores are the same file.
+    allowed = {("Northwind_Handbook.pdf", 3)}
+    for name in ("northwind_handbook.pdf", "NORTHWIND_HANDBOOK.PDF", "northwind_handbook",
+                 "data/uploads/northwind_handbook.pdf", "northwind handbook.pdf", "`northwind_handbook.pdf`"):
+        valid, invalid = parse_citations(f"x [{name}, p. 3]", allowed)
+        assert valid == [("Northwind_Handbook.pdf", 3)] and invalid == [], name
+    # The page still has to be right, and other files stay invalid.
+    assert parse_citations("[northwind_handbook.pdf, p. 4]", allowed)[0] == []
+    assert parse_citations("[other.pdf, p. 3]", allowed)[0] == []
+
+
+def test_page_wording_variants():
+    allowed = {("a.pdf", 7)}
+    for cite in ("[a.pdf, p. 7]", "[a.pdf, p.7]", "[a.pdf, page 7]", "[a.pdf, P. 7]", "[a.pdf, pp. 7]"):
+        assert parse_citations(cite, allowed)[0] == [("a.pdf", 7)], cite
+
+
+def test_answer_with_wrong_case_file_is_not_turned_into_a_refusal():
+    hits = [{"id": "a", "text": "27 days.", "source": "Northwind_Handbook.pdf", "page": 3}]
+    client = FakeClient("You get 27 days [northwind_handbook.pdf, p. 3].")
+    a = answer_question("q", hits=hits, client=client, cfg=Settings())
+    assert not a.refused and a.citations == [("Northwind_Handbook.pdf", 3)]
+
+
+def test_ambiguous_spellings_are_not_guessed():
+    allowed = {("A.pdf", 1), ("a.pdf", 1)}
+    valid, invalid = parse_citations("[a.pdf, p. 1] [A.PDF, p. 1]", allowed)
+    assert valid == [("a.pdf", 1)] and invalid == [("A.PDF", 1)]
+
+
+def test_thinking_ate_the_budget_is_reported_not_called_a_refusal():
+    client = FakeClient("", stop_reason="max_tokens")
+    a = answer_question("q", hits=HITS, client=client, cfg=Settings())
+    assert a.truncated and not a.refused and a.text == CUT_OFF
+
+
+def test_partial_text_when_cut_off_with_citation_is_kept():
+    client = FakeClient("27 days [hb.pdf, p. 3]. Also", stop_reason="max_tokens")
+    a = answer_question("q", hits=HITS, client=client, cfg=Settings())
+    assert a.truncated and not a.refused and a.citations == [("hb.pdf", 3)]

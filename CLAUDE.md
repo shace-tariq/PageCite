@@ -30,4 +30,5 @@ RAG "chat with your PDFs" app; every answer cites `[file, p. N]`. Portfolio proj
 - Keep page numbers 1-based and exact; never merge text across pages.
 - In-app answers: Haiku 5.5 at low effort by default (cost), Sonnet 5.5 if weak.
 - `eval/questions.jsonl` is reused by project 3 (eval dashboard); keep its schema: id, question, expected_answer, source, page, keywords, answerable.
+- Answer requests must keep `output_config={"effort": "low"}` and max_tokens 4000: Haiku 5.5 thinking counts toward max_tokens.
 - Never commit `.env` or API keys. Answers must be grounded: don't loosen the citation check in `answer.py`.
