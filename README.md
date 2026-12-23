@@ -1,5 +1,7 @@
 # Chat with your documents (RAG)
 
+> Repo: https://github.com/shace-tariq/PageCite
+
 Upload PDFs, ask questions, get answers that cite the exact page: `[handbook.pdf, p. 12]`.
 
 > Ask a question, get an answer with `[file.pdf, p. 4]` citations you can click to see the page.
