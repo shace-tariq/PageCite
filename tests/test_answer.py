@@ -77,7 +77,7 @@ def test_history_is_passed_before_the_new_question():
 
 def test_parse_citations_dedupes_and_handles_spacing():
     allowed = {("a b.pdf", 2)}
-    valid, invalid = parse_citations("x [a b.pdf,p.2] y [a b.pdf, p. 2] z [zz.pdf, p. 1]", allowed)
+    valid, invalid, _ = parse_citations("x [a b.pdf,p.2] y [a b.pdf, p. 2] z [zz.pdf, p. 1]", allowed)
     assert valid == [("a b.pdf", 2)] and invalid == [("zz.pdf", 1)]
     assert format_sources(HITS[:1]).startswith("Source 1 [hb.pdf, p. 3]:")
 
@@ -109,7 +109,7 @@ def test_file_name_spelling_variants_still_count():
     allowed = {("Northwind_Handbook.pdf", 3)}
     for name in ("northwind_handbook.pdf", "NORTHWIND_HANDBOOK.PDF", "northwind_handbook",
                  "data/uploads/northwind_handbook.pdf", "northwind handbook.pdf", "`northwind_handbook.pdf`"):
-        valid, invalid = parse_citations(f"x [{name}, p. 3]", allowed)
+        valid, invalid, _ = parse_citations(f"x [{name}, p. 3]", allowed)
         assert valid == [("Northwind_Handbook.pdf", 3)] and invalid == [], name
     # The page still has to be right, and other files stay invalid.
     assert parse_citations("[northwind_handbook.pdf, p. 4]", allowed)[0] == []
@@ -131,7 +131,7 @@ def test_answer_with_wrong_case_file_is_not_turned_into_a_refusal():
 
 def test_ambiguous_spellings_are_not_guessed():
     allowed = {("A.pdf", 1), ("a.pdf", 1)}
-    valid, invalid = parse_citations("[a.pdf, p. 1] [A.PDF, p. 1]", allowed)
+    valid, invalid, _ = parse_citations("[a.pdf, p. 1] [A.PDF, p. 1]", allowed)
     assert valid == [("a.pdf", 1)] and invalid == [("A.PDF", 1)]
 
 

@@ -25,6 +25,9 @@ class Settings:
     # (`effort` is supported by Haiku 5.5 and Sonnet 5.x; an older model such as Haiku 4.5 rejects it.)
     answer_effort: str = os.getenv("RAG_ANSWER_EFFORT", "low")
     answer_max_tokens: int = int(os.getenv("RAG_ANSWER_MAX_TOKENS", "4000"))
+    # A cited page must back the sentence it is attached to: all numbers in the sentence, and at least this
+    # fraction of its content words, must appear on that page. 0 turns the check off. See ragdocs/support.py.
+    citation_support: float = float(os.getenv("RAG_CITATION_SUPPORT", "0.5"))
     # Optional pre-filter: skip the LLM call when the best rerank score is below this.
     # Off by default (0.0): on the sample handbook, reworded in-document questions scored as low as
     # 0.01 while off-topic ones scored up to 0.03, so a score cutoff cannot separate them. The

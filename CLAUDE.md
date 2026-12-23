@@ -11,6 +11,7 @@ RAG "chat with your PDFs" app; every answer cites `[file, p. N]`. Portfolio proj
 - `ragdocs/retrieve.py` – `retrieve()`: top `candidates` by cosine → rerank → top `top_k`; use this, not `search()`
 - `eval/retrieval_questions.jsonl` + `scripts/eval_retrieval.py` – hit@k/MRR on the sample handbook
 - `ragdocs/answer.py` – `answer_question()`: prompt, Claude call, citation validation, refusal fallback
+- `ragdocs/support.py` – `claim_supported()`: does the cited page contain the sentence's numbers, names and most words
 - `ragdocs/viewer.py` – `render_page()` PDF page → PNG; `ragdocs/sample.py` – demo handbook; `ragdocs/env.py` – .env loader
 - `app.py` – Streamlit UI (`streamlit run app.py`); `Dockerfile` + `DEPLOY.md` for hosting
 - `eval/questions.jsonl` (25 Qs) + `scripts/eval_answers.py` – end-to-end check, needs API key

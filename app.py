@@ -102,8 +102,9 @@ if question := st.chat_input("Ask about your documents", disabled=not srcs or li
                 ans = answer_question(question, cfg=cfg, history=history)
             st.markdown(ans.text)
             show_citations(ans.citations, key="new")
-            if ans.invalid_citations:
-                st.caption(f"Ignored {len(ans.invalid_citations)} citation(s) that pointed to pages not retrieved.")
+            dropped = len(ans.invalid_citations) + len(ans.unsupported_citations)
+            if dropped:
+                st.caption(f"Ignored {dropped} citation(s) that pointed to pages not retrieved or that don't contain the claim.")
             with st.expander(f"Retrieved passages ({len(ans.sources)})"):
                 for h in ans.sources:
                     st.markdown(f"**{h['source']}, p. {h['page']}** · rerank {h.get('rerank_score', 0):.2f}")

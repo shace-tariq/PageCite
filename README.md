@@ -28,8 +28,10 @@ far more accurate but too slow for the whole store, so it only re-sorts the 20 b
 
 **Why citations can be trusted:** chunks never cross a page boundary, so each has exactly one page.
 The prompt forces `[file, p. N]` after every claim, then the code checks each citation against the
-chunks the model was actually shown. Made-up pages are dropped, and an answer with no valid citation
-is replaced by the refusal. Chunk IDs are deterministic and re-ingesting a file first removes its old
+chunks the model was actually shown. Made-up pages are dropped. A second check (`ragdocs/support.py`)
+confirms the cited page really contains what the sentence says: every number and name in the sentence
+must appear on that page, and at least half of its other content words. That catches the right fact
+attached to the wrong page. An answer with no valid citation is replaced by the refusal. Chunk IDs are deterministic and re-ingesting a file first removes its old
 chunks, so ingestion is safe to repeat.
 
 ## Setup
@@ -57,7 +59,7 @@ python scripts\search.py "annual leave" --no-rerank      # retrieval only, to co
 ## Tests and evaluation
 
 ```powershell
-pytest                                # 24 offline tests, about a second, no API key or models needed
+pytest                                # 35 offline tests, about a second, no API key or models needed
 python scripts\eval_retrieval.py      # retrieval: is the right page in the top 5? (no API key)
 python scripts\eval_answers.py        # end to end on eval\questions.jsonl (needs API key, a few cents)
 ```
@@ -100,6 +102,10 @@ stand-in model. Run it once and paste the summary lines below.
   refusal rule does that job. `RAG_MIN_RERANK_SCORE` exists but is off by default.
 - Haiku 5.5 thinks by default and thinking tokens count toward `max_tokens`, so requests use `effort: low`
   and a 4000-token cap (`RAG_ANSWER_EFFORT`, `RAG_ANSWER_MAX_TOKENS`). A cut-off answer is reported as such, never as a refusal.
+- The support check is a cheap word-overlap heuristic, not a proof. On the sample handbook it accepted
+  the right page for 20 of 20 expected answers and rejected the wrong page for 179 of 180 pairs (the one
+  miss is a fact genuinely present on two pages). A heavily paraphrased answer can fail it; tune with
+  `RAG_CITATION_SUPPORT` (default 0.5, 0 turns it off).
 - Citation file names are matched loosely (case, a missing `.pdf`, spaces vs underscores), because small
   models often change the spelling; the page must still match a retrieved chunk of that file.
 - Words, not tokens, size the chunks (200 words, 40 overlap): simple and model-agnostic.

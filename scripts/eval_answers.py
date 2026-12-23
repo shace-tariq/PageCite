@@ -48,7 +48,7 @@ def main():
     ingest_pdfs(pdfs, cfg)
     rows = [json.loads(l) for l in args.questions.read_text(encoding="utf-8").splitlines() if l.strip()]
 
-    n_ans = n_ok = n_cite = n_kw = n_unans = n_refused = tokens_in = tokens_out = bad_cites = n_cut = 0
+    n_ans = n_ok = n_cite = n_kw = n_unans = n_refused = tokens_in = tokens_out = bad_cites = n_cut = n_unsup = 0
     for q in rows:
         a = answer_question(q["question"], cfg=cfg)
         s = score(q, a)
@@ -56,6 +56,7 @@ def main():
         tokens_out += a.output_tokens
         bad_cites += len(a.invalid_citations)
         n_cut += a.truncated
+        n_unsup += len(a.unsupported_citations)
         if q["answerable"]:
             n_ans += 1
             n_ok += s["ok"]
@@ -70,6 +71,7 @@ def main():
     print(f"answerable: {n_ok}/{n_ans} fully correct | right page cited {n_cite}/{n_ans} | keywords {n_kw}/{n_ans}")
     print(f"unanswerable: refused {n_refused}/{n_unans}")
     print(f"citations pointing outside retrieved pages: {bad_cites}")
+    print(f"citations to a retrieved page that does not back the claim: {n_unsup}")
     print(f"answers cut off by max_tokens: {n_cut}")
     print(f"tokens: {tokens_in} in / {tokens_out} out")
 

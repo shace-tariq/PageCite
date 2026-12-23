@@ -4,6 +4,8 @@ Three layers keep answers honest:
 1. The prompt tells the model to use only the sources and to refuse otherwise.
 2. Every citation the model writes is checked against the chunks it was actually given;
    made-up pages are dropped from `citations` and reported in `invalid_citations`.
+   Pages that were retrieved but do not contain what the sentence claims (the right fact attached to the
+   wrong page) are dropped too and reported in `unsupported_citations`.
 3. An answer with no valid citation is replaced by the refusal. No answer without a citation.
 """
 from __future__ import annotations
@@ -14,6 +16,7 @@ from dataclasses import dataclass, field
 
 from .config import Settings, settings as default_settings
 from .retrieve import retrieve
+from .support import claim_before, claim_supported
 
 REFUSAL = "I can't find that in the documents."
 CUT_OFF = "The answer was cut off before it finished. Try again, or raise RAG_ANSWER_MAX_TOKENS."
@@ -37,6 +40,7 @@ class Answer:
     refused: bool
     citations: list[tuple[str, int]] = field(default_factory=list)  # valid, in order of appearance
     invalid_citations: list[tuple[str, int]] = field(default_factory=list)
+    unsupported_citations: list[tuple[str, int]] = field(default_factory=list)  # retrieved, but the page doesn't back the claim
     sources: list[dict] = field(default_factory=list)  # chunks the model saw
     model: str = ""
     truncated: bool = False  # the model hit max_tokens before finishing; `text` says so, it is not a refusal
@@ -62,28 +66,40 @@ def _norm(name: str) -> str:
     return re.sub(r"[\s_\-]+", "_", n)
 
 
-def parse_citations(text: str, allowed: set[tuple[str, int]]) -> tuple[list, list]:
-    """Split the citations in `text` into valid ones and invalid ones.
+def parse_citations(text: str, allowed: set[tuple[str, int]], page_texts: dict[tuple[str, int], str] | None = None,
+                    min_support: float = 0.0) -> tuple[list, list, list]:
+    """Sort the citations in `text` into (valid, invalid, unsupported).
 
-    A citation is valid when its page was retrieved for that file. Valid citations are returned with the
-    file name spelled as in `allowed`, so callers can use them to open the PDF.
+    * invalid: the file or page was not among the retrieved chunks (or the file name is unknown).
+    * unsupported: retrieved, but `page_texts[(file, page)]` does not back the sentence the citation
+      follows (see `ragdocs.support`). Only checked when `page_texts` is given and `min_support > 0`.
+    * valid: everything else, with the file name spelled as in `allowed` so callers can open the PDF.
+    A citation counts as valid if the same (file, page) was valid for any sentence; a page that is
+    valid for one claim but unsupported for another is kept and reported in neither bad list.
     """
     by_key: dict[str, set[str]] = {}
     for src, _ in allowed:
         by_key.setdefault(_norm(src), set()).add(src)
-    valid, invalid = [], []
+    valid, invalid, unsupported = [], [], []
+    prev_end, last_claim = 0, ""
     for m in CITATION_RE.finditer(text):
         raw, page = m.group(1).strip(), int(m.group(2))
+        claim = claim_before(text, m.start(), prev_end) or last_claim  # [a, p. 2] [a, p. 3] share one sentence
+        prev_end, last_claim = m.end(), claim
         names = by_key.get(_norm(raw), set())
         exact = {raw} & names
         src = next(iter(exact)) if exact else (next(iter(names)) if len(names) == 1 else None)
-        if src is not None and (src, page) in allowed:
-            c, bucket = (src, page), valid
-        else:
+        if src is None or (src, page) not in allowed:
             c, bucket = (raw, page), invalid
+        elif page_texts is not None and min_support > 0 and not claim_supported(
+                claim, page_texts.get((src, page), ""), min_support):
+            c, bucket = (src, page), unsupported
+        else:
+            c, bucket = (src, page), valid
         if c not in bucket:
             bucket.append(c)
-    return valid, invalid
+    unsupported = [c for c in unsupported if c not in valid]
+    return valid, invalid, unsupported
 
 
 def _client():
@@ -120,9 +136,13 @@ def answer_question(question: str, *, cfg: Settings = default_settings, hits: li
                       input_tokens=tokens[0], output_tokens=tokens[1])
 
     allowed = {(h["source"], h["page"]) for h in hits}
-    valid, invalid = parse_citations(text, allowed)
+    page_texts: dict[tuple[str, int], str] = {}
+    for h in hits:  # several chunks can come from one page
+        key = (h["source"], h["page"])
+        page_texts[key] = f"{page_texts.get(key, '')} {h['text']}"
+    valid, invalid, unsupported = parse_citations(text, allowed, page_texts, cfg.citation_support)
     refused = text.startswith(REFUSAL) or not valid
     if refused:
         text, valid = REFUSAL, []
-    return Answer(question, text, refused, valid, invalid, hits, cfg.answer_model,
+    return Answer(question, text, refused, valid, invalid, unsupported, hits, cfg.answer_model,
                   truncated=stop == "max_tokens", input_tokens=tokens[0], output_tokens=tokens[1])
