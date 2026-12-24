@@ -35,7 +35,13 @@
   </div>
 
   <div id="chat" hidden>
-    <div class="bar"><span id="docs"></span><span><span class="pill" id="srv">Connecting</span> <button class="chip" id="reset">New chat</button></span></div>
+    <div class="bar"><span id="docs"></span>
+      <span class="tools"><span class="pill" id="srv">Connecting</span>
+        <label class="chip" id="addLabel">Add PDFs<input type="file" id="file2" accept="application/pdf" multiple hidden></label>
+        <button class="chip" id="rmMine" hidden>Remove my PDFs</button>
+        <button class="chip" id="reset">New chat</button></span></div>
+    <label class="check" id="sampleRow" hidden><input type="checkbox" id="useSample"> Also search the sample handbook</label>
+    <p class="note" id="privacy" hidden>Your PDFs are private to this browser tab and deleted after <span id="ttl">2</span> hours without use.</p>
     <div class="chips" id="suggest"></div>
     <div id="log" aria-live="polite"></div>
     <form class="ask" id="form"><input id="q" placeholder="Ask about your documents" autocomplete="off" maxlength="1000" aria-label="Your question"><button class="btn" id="send">Ask</button></form>

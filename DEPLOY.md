@@ -91,7 +91,10 @@ under a second from a CDN even while a free API host is asleep; only the first q
 - Two hosts: put `web/` on Vercel/Netlify and set `window.PAGECITE_API` in `web/config.js` to the API's URL; set
   `PAGECITE_CORS_ORIGINS` on the API to the page's origin.
 - Secrets on the API host: `GEMINI_API_KEY`, `RAG_MAX_QUESTIONS` (per IP per day, default 15). Optional:
-  `PAGECITE_ALLOW_UPLOADS=0` to switch uploads off, `PAGECITE_MAX_UPLOAD_MB`.
+  `PAGECITE_ALLOW_UPLOADS=0` to switch uploads off, `PAGECITE_MAX_UPLOAD_MB`, `PAGECITE_MAX_DOCS` (PDFs per visitor, 3),
+  `PAGECITE_SESSION_TTL_HOURS` (visitors' PDFs are deleted after this long unused, default 2).
+- Privacy: the sample handbook is shared; a visitor's own PDFs are tied to a random id kept in their browser tab and
+  are searchable and viewable only with it. Nothing a visitor uploads enters the shared store.
 - Memory: with `RAG_STORE=numpy` (set in `Dockerfile.api`, no Chroma) the API idles near 90 MB and peaks near
   440 MB with both search models loaded, the same retrieval results as Chroma (hit@5 100% on the sample). That fits
   a 512 MB host with little headroom: keep uploads small there (`PAGECITE_MAX_UPLOAD_MB=3`) or switch them off. With
