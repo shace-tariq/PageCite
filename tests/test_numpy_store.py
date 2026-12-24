@@ -3,7 +3,7 @@ from ragdocs.store import NumpyStore
 
 
 def _chunks():
-    return [Chunk("alpha beta", "a.pdf", 1, 0), Chunk("gamma delta", "a.pdf", 2, 0), Chunk("zeta", "b.pdf", 1, 0)]
+    return [Chunk("a1", "alpha beta", "a.pdf", 1, 0), Chunk("a2", "gamma delta", "a.pdf", 2, 0), Chunk("b1", "zeta", "b.pdf", 1, 0)]
 
 
 def test_search_ranks_by_cosine_and_returns_chroma_shaped_hits(tmp_path):
@@ -22,6 +22,6 @@ def test_persists_deletes_and_replaces(tmp_path):
     assert s2.sources() == ["a.pdf", "b.pdf"] and s2.count() == 3
     s2.delete_source("a.pdf")
     assert NumpyStore(tmp_path).sources() == ["b.pdf"]
-    s2.add([Chunk("new zeta", "b.pdf", 1, 0)], [[0, 1]])  # same id: replaced, not duplicated
+    s2.add([Chunk("b1", "new zeta", "b.pdf", 1, 0)], [[0, 1]])  # same id: replaced, not duplicated
     assert NumpyStore(tmp_path).count() == 1
     assert NumpyStore(tmp_path / "empty").search([1, 0]) == []
