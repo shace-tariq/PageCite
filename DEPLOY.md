@@ -80,3 +80,44 @@ With Gemini's free tier, answers cost nothing but are rate limited (Google does 
 they are shown in AI Studio), and Google may use free-tier prompts to improve its products. With Claude
 Haiku 5.5 at low effort, a question uses roughly 1.5k input tokens and a few hundred output tokens, a small
 fraction of a cent. Embedding and reranking run locally and cost nothing per query.
+
+## Fast web front end (FastAPI + static page)
+
+`web/` is a plain HTML/CSS/JS page (about 100 KB, no build step) that talks to `api/main.py`. It opens in well
+under a second from a CDN even while a free API host is asleep; only the first question waits for the server.
+
+- Run both locally: `pip install -r requirements-api.txt && uvicorn api.main:app` and open http://localhost:8000
+- One host: `Dockerfile.api` serves the API and the page together (needs about 1 GB RAM, see below).
+- Two hosts: put `web/` on Vercel/Netlify and set `window.PAGECITE_API` in `web/config.js` to the API's URL; set
+  `PAGECITE_CORS_ORIGINS` on the API to the page's origin.
+- Secrets on the API host: `GEMINI_API_KEY`, `RAG_MAX_QUESTIONS` (per IP per day, default 15). Optional:
+  `PAGECITE_ALLOW_UPLOADS=0` to switch uploads off, `PAGECITE_MAX_UPLOAD_MB`.
+- Memory: with `RAG_STORE=numpy` (set in `Dockerfile.api`, no Chroma) the API idles near 90 MB and peaks near
+  440 MB with both search models loaded, the same retrieval results as Chroma (hit@5 100% on the sample). That fits
+  a 512 MB host with little headroom: keep uploads small there (`PAGECITE_MAX_UPLOAD_MB=3`) or switch them off. With
+  Chroma the peak is about 530 MB.
+
+### Step by step: API on Render (free), page on Vercel (free)
+
+Do the API first, because the page needs its URL.
+
+**1. API on Render**
+1. render.com, **New**, **Web Service**, connect the `shace-tariq/PageCite` repo.
+2. Branch `main`. **Language: Docker**. **Dockerfile path: `./Dockerfile.api`**. Instance type **Free**.
+3. **Environment variables**: `GEMINI_API_KEY` (your key from aistudio.google.com/apikey), `RAG_MAX_QUESTIONS=15`,
+   `PAGECITE_MAX_UPLOAD_MB=3`. Leave `PAGECITE_CORS_ORIGINS` unset for now.
+4. Deploy. The first build takes several minutes. Open `https://<name>.onrender.com/api/health`: it should show `{"ok":true}`.
+   The same URL's `/` already serves the full page, so this alone is a working demo.
+5. Free instances sleep after about 15 minutes idle; the first request after that takes up to a minute.
+
+**2. Page on Vercel (optional, for the fastest first paint)**
+1. In `web/config.js` set `window.PAGECITE_API = "https://<name>.onrender.com";` and commit it.
+2. vercel.com, **Add New**, **Project**, import the repo. **Root Directory: `web`**. Framework preset **Other**,
+   leave build and output settings empty. Deploy.
+3. Back on Render, set `PAGECITE_CORS_ORIGINS` to the Vercel URL (for example `https://pagecite.vercel.app`) and redeploy.
+
+**3. Check:** open the Vercel URL, click **Load the sample handbook**, click the first suggested question. You
+should get "27 days" with a page 3 citation, and the pet-insurance question should refuse.
+
+**If Render kills the instance for memory** (log says "Out of memory"): set `PAGECITE_ALLOW_UPLOADS=0`, or move to
+the Starter instance (1 GB RAM, about $7 a month).

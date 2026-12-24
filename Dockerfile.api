@@ -1,0 +1,14 @@
+# JSON API + static front end (web/). Uses the NumPy store (no Chroma), so it peaks near 440 MB and fits a 512 MB host (tight).
+# Hugging Face Spaces (Docker SDK, port 7860) and Render both work; Render uses $PORT.
+FROM python:3.11-slim
+ENV RAG_STORE=numpy PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1 FASTEMBED_CACHE_PATH=/app/.cache/fastembed
+WORKDIR /app
+COPY requirements-api.txt .
+RUN pip install -r requirements-api.txt
+RUN python -c "from fastembed import TextEmbedding; from fastembed.rerank.cross_encoder import TextCrossEncoder; \
+TextEmbedding('BAAI/bge-small-en-v1.5'); TextCrossEncoder('Xenova/ms-marco-MiniLM-L-6-v2')"
+COPY . .
+RUN useradd -m app && chown -R app /app
+USER app
+EXPOSE 7860
+CMD ["sh", "-c", "uvicorn api.main:app --host 0.0.0.0 --port ${PORT:-7860}"]

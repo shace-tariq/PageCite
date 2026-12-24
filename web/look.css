@@ -1,0 +1,12 @@
+/* Shared look for the portfolio demos (eval dashboard, PageCite, ...). Copy, do not hot-link.
+   Fonts: Red Hat Display (headings, big numbers, 700) and Red Hat Text (body). Self-host the two woff2 files here (OFL).
+   Layout: a full-width deep blue band holds the title and lead; the working part sits in a white panel that overlaps the
+   band's lower edge; content up to 1160px; magenta marks the one thing to look at or the main button. No emoji icons,
+   no gradients, sentence case everywhere. */
+:root{color-scheme:light dark;
+--band:light-dark(#0b1f4b,#0a1a3d);--band-ink:#fff;--band-soft:#b9c6e4;
+--bg:light-dark(#fff,#070f26);--panel:light-dark(#fff,#0f1a36);--sunk:light-dark(#f1f3f8,#16234a);
+--ink:light-dark(#0e1833,#eef1f8);--soft:light-dark(#55607c,#a5b1cd);--line:light-dark(#d9deea,#28355c);
+--accent:light-dark(#d30f59,#ff5c95);--accent-fill:#d30f59;--link:light-dark(#1d56c4,#8db4ff);
+--radius:10px}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
