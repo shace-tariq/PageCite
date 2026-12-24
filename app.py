@@ -31,7 +31,33 @@ GEMINI_MODELS = ["gemini-3.5-flash-lite", "gemini-3.8-flash"]  # free-tier Flash
 MAX_QUESTIONS = int(os.getenv("RAG_MAX_QUESTIONS", "0"))  # per browser session; 0 = unlimited (set on a public demo)
 HISTORY_TURNS = 4  # earlier messages sent to the model; keeps token cost flat in long chats
 
-st.set_page_config(page_title="Chat with your documents", page_icon="📄", layout="wide")
+st.set_page_config(page_title="PageCite: chat with your PDFs", page_icon="📄", layout="wide")
+
+SAMPLE_QUESTIONS = [
+    "How many days of paid annual leave do full-time employees get?",
+    "Within how many days must an expense claim be submitted?",
+    "What is the minimum length of a password?",
+    "Does the company pay for a pet insurance plan?",  # not in the handbook: shows the refusal
+]
+FEATURES = [
+    ("📌", "Every claim cited", "Answers end with [file, p. N] you can click to see the page."),
+    ("🛡️", "Says when it doesn't know", "Citations are checked against the retrieved pages. No source, no answer."),
+    ("🔎", "Two-stage search", "Vector search finds candidates, a cross-encoder reranks them."),
+]
+
+st.markdown(
+    """
+<style>
+.block-container {max-width: 58rem; padding-top: 2.5rem;}
+.pc-tag {font-size: 1.15rem; color: #5b6472; margin: -0.6rem 0 1.4rem;}
+.pc-card {border: 1px solid rgba(128,128,128,.25); border-radius: 12px; padding: .9rem 1rem; min-height: 8.6rem;}
+.pc-card b {display:block; margin: .2rem 0 .2rem;}
+.pc-card span {font-size: .9rem; color: #6b7280;}
+.pc-foot {text-align:center; font-size:.8rem; color:#8a919c; margin-top:2.5rem;}
+</style>
+""",
+    unsafe_allow_html=True,
+)
 
 
 def indexed_sources() -> list[str]:
@@ -46,6 +72,14 @@ def ingest(paths: list[Path]) -> None:
     with st.spinner("Reading, chunking and embedding (the first run downloads the models)..."):
         counts = ingest_pdfs(paths)
     st.success("Indexed: " + ", ".join(f"{n} ({c} chunks)" for n, c in counts.items()))
+
+
+def load_sample() -> None:
+    ingest([build_sample_pdf(UPLOADS / "northwind_handbook.pdf")])
+
+
+def ask(q: str) -> None:
+    st.session_state["pending"] = q
 
 
 def show_citations(citations, key: str) -> None:
@@ -74,7 +108,7 @@ with st.sidebar:
             saved.append(p)
         ingest(saved)
     if st.button("Load sample handbook", use_container_width=True):
-        ingest([build_sample_pdf(UPLOADS / "northwind_handbook.pdf")])
+        load_sample()
     srcs = indexed_sources()
     st.caption("Indexed: " + (", ".join(srcs) if srcs else "nothing yet"))
     st.divider()
@@ -92,16 +126,31 @@ with st.sidebar:
         label = st.selectbox("Answer model (Claude)", list(CLAUDE_MODELS))
         cfg = replace(settings, answer_model=CLAUDE_MODELS[label])
         st.caption("Switch to Sonnet only if Haiku's answers are weak.")
-    with st.expander("Diagnostics"):
+    with st.expander("Under the hood"):
         st.json(diagnostics())
     if st.button("Clear chat", use_container_width=True):
         st.session_state.pop("messages", None)
         st.rerun()
 
-st.title("Chat with your documents")
-st.caption("Every answer cites the page it came from. If the documents don't say, it says so.")
+st.title("PageCite")
+st.markdown('<div class="pc-tag">Chat with your PDFs. Every answer cites the page it came from.</div>', unsafe_allow_html=True)
 
 messages = st.session_state.setdefault("messages", [])
+if not messages:
+    for col, (icon, head, body) in zip(st.columns(len(FEATURES)), FEATURES):
+        col.markdown(f'<div class="pc-card">{icon}<b>{head}</b><span>{body}</span></div>', unsafe_allow_html=True)
+    st.write("")
+    if not srcs:
+        st.subheader("Try it in one click")
+        st.caption("Loads a made-up 10-page employee handbook. Or upload your own PDFs in the sidebar.")
+        if st.button("📄 Load the sample handbook", type="primary"):
+            load_sample()
+            st.rerun()
+    else:
+        st.subheader("Try a question")
+        for q in SAMPLE_QUESTIONS:
+            st.button(q, on_click=ask, args=(q,), use_container_width=True)
+        st.caption("The last one isn't in the handbook: watch it refuse instead of guessing.")
 for i, m in enumerate(messages):
     with st.chat_message(m["role"]):
         st.markdown(m["content"])
@@ -111,7 +160,8 @@ asked = sum(m["role"] == "user" for m in messages)
 limit_hit = bool(MAX_QUESTIONS) and asked >= MAX_QUESTIONS
 if limit_hit:
     st.info(f"Demo limit reached ({MAX_QUESTIONS} questions per session). Clear the chat to start again.")
-if question := st.chat_input("Ask about your documents", disabled=not srcs or limit_hit or provider is None):
+typed = st.chat_input("Ask about your documents", disabled=not srcs or limit_hit or provider is None)
+if question := (typed or st.session_state.pop("pending", None)):
     messages.append({"role": "user", "content": question})
     with st.chat_message("user"):
         st.markdown(question)
@@ -125,7 +175,7 @@ if question := st.chat_input("Ask about your documents", disabled=not srcs or li
             dropped = len(ans.invalid_citations) + len(ans.unsupported_citations)
             if dropped:
                 st.caption(f"Ignored {dropped} citation(s) that pointed to pages not retrieved or that don't contain the claim.")
-            with st.expander(f"Retrieved passages ({len(ans.sources)})"):
+            with st.expander(f"Evidence: {len(ans.sources)} passages the answer was based on"):
                 for h in ans.sources:
                     st.markdown(f"**{h['source']}, p. {h['page']}** · rerank {h.get('rerank_score', 0):.2f}")
                     st.caption(h["text"])
@@ -133,5 +183,10 @@ if question := st.chat_input("Ask about your documents", disabled=not srcs or li
         except RuntimeError as e:  # e.g. missing API key: show it, don't crash the page
             st.error(str(e))
             messages.pop()
-if not srcs:
+if not srcs and messages:
     st.info("Upload a PDF in the sidebar, or click **Load sample handbook**, to start.")
+st.markdown(
+    '<div class="pc-foot">Built with PyMuPDF, fastembed, Chroma and Streamlit · '
+    '<a href="https://github.com/shace-tariq/PageCite">source on GitHub</a></div>',
+    unsafe_allow_html=True,
+)
