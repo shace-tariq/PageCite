@@ -1,1 +1,1 @@
-window.PAGECITE_API = ""; // empty = same origin. Set to the API URL when the page is hosted elsewhere (e.g. Vercel).
+window.PAGECITE_API = "https://pagecite-g4gw.onrender.com"; // API host. Empty string = same origin (when the API also serves this page).
