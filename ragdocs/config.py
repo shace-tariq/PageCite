@@ -16,7 +16,7 @@ class Settings:
     # Retrieval: pull `candidates` chunks by embedding, rerank them with a
     # cross-encoder, keep the best `top_k`.
     rerank_model: str = os.getenv("RAG_RERANK_MODEL", "Xenova/ms-marco-MiniLM-L-6-v2")
-    candidates: int = int(os.getenv("RAG_CANDIDATES", "20"))
+    candidates: int = int(os.getenv("RAG_CANDIDATES", "12"))
     top_k: int = int(os.getenv("RAG_TOP_K", "5"))
     # Which model writes answers: "auto" uses Anthropic if ANTHROPIC_API_KEY is set, else Gemini if
     # GEMINI_API_KEY is set. See ragdocs/llm.py.
