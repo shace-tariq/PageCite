@@ -92,5 +92,7 @@ under a second from a CDN even while a free API host is asleep; only the first q
   `PAGECITE_CORS_ORIGINS` on the API to the page's origin.
 - Secrets on the API host: `GEMINI_API_KEY`, `RAG_MAX_QUESTIONS` (per IP per day, default 15). Optional:
   `PAGECITE_ALLOW_UPLOADS=0` to switch uploads off, `PAGECITE_MAX_UPLOAD_MB`.
-- Memory: the API idles near 120 MB and peaks near 530 MB once the sample is indexed and questions run. That does
-  not fit a 512 MB host (Render's free size). Use a host with 1 GB or more.
+- Memory: with `RAG_STORE=numpy` (set in `Dockerfile.api`, no Chroma) the API idles near 90 MB and peaks near
+  440 MB with both search models loaded, the same retrieval results as Chroma (hit@5 100% on the sample). That fits
+  a 512 MB host with little headroom: keep uploads small there (`PAGECITE_MAX_UPLOAD_MB=3`) or switch them off. With
+  Chroma the peak is about 530 MB.

@@ -1,7 +1,7 @@
-# JSON API + static front end (web/). Host needs about 1 GB RAM: the two search models peak near 530 MB.
+# JSON API + static front end (web/). Uses the NumPy store (no Chroma), so it peaks near 440 MB and fits a 512 MB host (tight).
 # Hugging Face Spaces (Docker SDK, port 7860) and Render both work; Render uses $PORT.
 FROM python:3.11-slim
-ENV PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1 FASTEMBED_CACHE_PATH=/app/.cache/fastembed
+ENV RAG_STORE=numpy PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1 FASTEMBED_CACHE_PATH=/app/.cache/fastembed
 WORKDIR /app
 COPY requirements-api.txt .
 RUN pip install -r requirements-api.txt
