@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PageCite: ask your PDFs, get the page</title>
+<meta name="description" content="Chat with your PDFs. Every answer cites the page it came from, and the app says so when the documents don't answer.">
+<link rel="preload" href="fonts/red-hat-display-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="look.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="band"><div class="wrap">
+  <div class="nav"><span class="brand">PageCite</span>
+    <span><a href="https://github.com/shace-tariq/PageCite">Source code</a></span></div>
+  <h1>Ask your PDFs. Get the answer and the page.</h1>
+  <p class="lead">Every answer ends with a page you can open. If the documents don't say, PageCite says so instead of guessing.</p>
+</div></div>
+
+<main class="wrap"><section class="panel">
+  <div id="start">
+    <div class="start">
+      <div class="card"><h2>Try the sample handbook</h2>
+        <p>A made-up 10-page employee handbook. One click, no upload.</p>
+        <button class="btn" id="sampleBtn">Load the sample handbook</button></div>
+      <div class="card" id="uploadCard"><h2>Or use your own PDFs</h2>
+        <label class="drop" id="drop">Drop PDFs here or click to choose<input type="file" id="file" accept="application/pdf" multiple hidden></label>
+        <p class="note">Up to 10 MB each. Don't upload private documents to the free demo.</p></div>
+    </div>
+    <div class="facts">
+      <div><b>Every claim cited</b><span>Answers carry [file, p. N] markers you can click to see the page.</span></div>
+      <div><b>Says when it doesn't know</b><span>Citations are checked against the pages that were retrieved. No source, no answer.</span></div>
+      <div><b>Two-stage search</b><span>Vector search finds candidates, then a cross-encoder reranks them.</span></div>
+    </div>
+  </div>
+
+  <div id="chat" hidden>
+    <div class="bar"><span id="docs"></span><span><span class="pill" id="srv">Connecting</span> <button class="chip" id="reset">New chat</button></span></div>
+    <div class="chips" id="suggest"></div>
+    <div id="log" aria-live="polite"></div>
+    <form class="ask" id="form"><input id="q" placeholder="Ask about your documents" autocomplete="off" maxlength="1000" aria-label="Your question"><button class="btn" id="send">Ask</button></form>
+  </div>
+  <p class="note err" id="problem" hidden></p>
+</section></main>
+<footer>Built with PyMuPDF, fastembed, Chroma and FastAPI. Free-tier answers may be used by Google to improve its products.</footer>
+
+<dialog id="viewer"><header><span id="vt"></span><button class="x" id="vx" aria-label="Close">&times;</button></header><img id="vi" alt=""></dialog>
+<script src="config.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

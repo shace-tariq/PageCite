@@ -1,0 +1,9 @@
+# Runtime for the JSON API (no Streamlit). Keep PyTorch out: free hosts cannot take it.
+pymupdf>=1.24
+fastembed>=0.5
+chromadb>=0.5
+anthropic>=0.40
+requests>=2.31
+fastapi>=0.115
+uvicorn>=0.30
+python-multipart>=0.0.9

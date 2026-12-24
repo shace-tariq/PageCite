@@ -80,3 +80,17 @@ With Gemini's free tier, answers cost nothing but are rate limited (Google does 
 they are shown in AI Studio), and Google may use free-tier prompts to improve its products. With Claude
 Haiku 5.5 at low effort, a question uses roughly 1.5k input tokens and a few hundred output tokens, a small
 fraction of a cent. Embedding and reranking run locally and cost nothing per query.
+
+## Fast web front end (FastAPI + static page)
+
+`web/` is a plain HTML/CSS/JS page (about 100 KB, no build step) that talks to `api/main.py`. It opens in well
+under a second from a CDN even while a free API host is asleep; only the first question waits for the server.
+
+- Run both locally: `pip install -r requirements-api.txt && uvicorn api.main:app` and open http://localhost:8000
+- One host: `Dockerfile.api` serves the API and the page together (needs about 1 GB RAM, see below).
+- Two hosts: put `web/` on Vercel/Netlify and set `window.PAGECITE_API` in `web/config.js` to the API's URL; set
+  `PAGECITE_CORS_ORIGINS` on the API to the page's origin.
+- Secrets on the API host: `GEMINI_API_KEY`, `RAG_MAX_QUESTIONS` (per IP per day, default 15). Optional:
+  `PAGECITE_ALLOW_UPLOADS=0` to switch uploads off, `PAGECITE_MAX_UPLOAD_MB`.
+- Memory: the API idles near 120 MB and peaks near 530 MB once the sample is indexed and questions run. That does
+  not fit a 512 MB host (Render's free size). Use a host with 1 GB or more.
