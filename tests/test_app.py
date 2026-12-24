@@ -28,5 +28,6 @@ def test_app_renders_without_error(tmp_path, monkeypatch):
     monkeypatch.setenv("RAG_CHROMA_DIR", str(tmp_path / "chroma"))
     at = AppTest.from_file(str(Path(__file__).resolve().parents[1] / "app.py"), default_timeout=30).run()
     assert not at.exception
-    assert at.title[0].value == "Chat with your documents"
-    assert any("Upload a PDF" in i.value for i in at.info)
+    assert at.title[0].value == "PageCite"
+    assert any("one click" in s.value for s in at.subheader)
+    assert any("sample handbook" in b.label for b in at.button)
