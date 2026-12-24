@@ -131,6 +131,7 @@ wake().then(async (ok) => {
   try {
     const s = await (await api("/api/status")).json();
     if (!s.uploads) $("uploadCard").hidden = true;
+    if (s.max_upload_mb) $("maxmb").textContent = s.max_upload_mb;
     if (s.error) problem(s.error);
     if (s.sources.length) show(s.sources);
   } catch (_) {}
