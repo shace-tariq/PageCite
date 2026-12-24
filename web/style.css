@@ -59,3 +59,6 @@ dialog img{display:block;width:100%;max-height:78vh;object-fit:contain;backgroun
 dialog .x{background:none;border:0;color:var(--ink);font-size:1.4rem;cursor:pointer}
 footer{color:var(--soft);font-size:.85rem;text-align:center;padding:10px 20px 40px}
 [hidden]{display:none!important}
+.tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+label.chip{display:inline-block}
+.check{display:block;margin:0 0 10px;color:var(--soft);font-size:.9rem;cursor:pointer}

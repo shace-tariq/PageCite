@@ -1,19 +1,24 @@
 "use strict";
 const API = (window.PAGECITE_API || "").replace(/\/$/, "");
 const $ = (id) => document.getElementById(id);
+const SAMPLE = "northwind_handbook.pdf";
 const SAMPLE_Q = [
   "How many days of paid annual leave do full-time employees get?",
   "Within how many days must an expense claim be submitted?",
   "What is the minimum length of a password?",
   "Does the company pay for a pet insurance plan?",
 ];
+// A random id per browser tab. It is the only thing tying uploaded PDFs to a visitor, and it is never stored.
+const sid = sessionStorage.getItem("pc-sid") || (() => { const v = crypto.randomUUID(); sessionStorage.setItem("pc-sid", v); return v; })();
 let history = [];
 let busy = false;
+let mine = [];          // this visitor's own PDFs (private)
+let useSample = false;  // whether the shared sample handbook is searched too
 
 const esc = (s) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
-async function api(path, opts) {
-  const r = await fetch(API + path, opts);
+async function api(path, opts = {}) {
+  const r = await fetch(API + path, { ...opts, headers: { ...(opts.headers || {}), "X-Session": sid } });
   if (!r.ok) {
     let msg = r.statusText;
     try { msg = (await r.json()).detail || msg; } catch (_) {}
@@ -29,7 +34,6 @@ function problem(msg) { const p = $("problem"); p.textContent = msg || ""; p.hid
 let warm = null;
 function wake() {
   if (warm) return warm;
-  const t0 = Date.now();
   const pill = $("srv");
   pill.textContent = "Waking the server"; pill.className = "pill warm";
   warm = api("/api/health").then(() => { pill.textContent = "Ready"; pill.className = "pill"; return true; })
@@ -37,22 +41,26 @@ function wake() {
   return warm;
 }
 
-function show(sources) {
-  $("start").hidden = true; $("chat").hidden = false;
-  $("docs").textContent = "Searching: " + sources.join(", ");
-  if (!$("log").children.length) renderSuggestions(sources);
+function render() {
+  const any = useSample || mine.length;
+  $("start").hidden = !!any; $("chat").hidden = !any;
+  if (!any) return;
+  const names = [...(useSample ? ["sample handbook"] : []), ...mine];
+  $("docs").textContent = "Searching: " + names.join(", ");
+  $("sampleRow").hidden = !mine.length; $("useSample").checked = useSample;
+  $("privacy").hidden = !mine.length; $("rmMine").hidden = !mine.length;
+  if (!$("log").children.length) renderSuggestions();
   $("q").focus({ preventScroll: true });
 }
-function renderSuggestions(sources) {
+function renderSuggestions() {
   const box = $("suggest"); box.innerHTML = "";
-  if (!sources.includes("northwind_handbook.pdf")) return;
+  if (!useSample) return;
   SAMPLE_Q.forEach((q) => { const b = document.createElement("button"); b.className = "chip"; b.textContent = q; b.onclick = () => ask(q); box.appendChild(b); });
   const n = document.createElement("div"); n.className = "note"; n.style.flexBasis = "100%";
   n.textContent = "The last one isn't in the handbook. Watch it refuse instead of guessing."; box.appendChild(n);
 }
 
 function citeHtml(text, citations) {
-  const ok = new Set(citations.map((c) => c.source.toLowerCase() + "|" + c.page));
   let h = esc(text).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>");
   h = h.replace(/\[([^\[\]]+?),\s*(?:pages?|pp?\.?)\s*(\d+)\]/gi, (m, src, pg) => {
     const hit = citations.find((c) => c.page === +pg && (c.source.toLowerCase() === src.trim().toLowerCase() || c.source.toLowerCase().replace(/\.pdf$/, "") === src.trim().toLowerCase().replace(/\.pdf$/, "")));
@@ -75,7 +83,7 @@ async function ask(q) {
   const slow = setTimeout(() => { const w = bot.querySelector("#wait"); if (w) w.textContent = "The free server may be waking up. The first question can take up to a minute."; }, 4000);
   try {
     await wake();
-    const r = await json("/api/ask", { question: q, history });
+    const r = await json("/api/ask", { question: q, history, use_sample: useSample });
     clearTimeout(slow);
     const sources = r.citations.length
       ? `<div class="sources">Sources: ${r.citations.map((c) => `<button class="cite" data-s="${esc(c.source)}" data-p="${c.page}">${esc(c.source)} p. ${c.page}</button>`).join("")}</div>` : "";
@@ -93,26 +101,32 @@ async function ask(q) {
   busy = false; $("send").disabled = false; $("q").focus({ preventScroll: true });
 }
 
-async function loadSample() {
-  const b = $("sampleBtn"); b.disabled = true; b.textContent = "Loading (the free server may be waking up)...";
-  problem("");
-  try { await wake(); show((await json("/api/sample", {})).sources); }
-  catch (e) { problem(e.message); }
-  b.disabled = false; b.textContent = "Load the sample handbook";
-}
+function loadSample() { problem(""); useSample = true; render(); wake(); }
+
 async function upload(files) {
   if (!files.length) return;
-  problem(""); $("drop").firstChild.textContent = "Reading and indexing... ";
+  problem("");
+  const labels = [$("drop").firstChild, $("addLabel").firstChild];
+  labels[0].textContent = "Reading and indexing... "; labels[1].textContent = "Indexing... ";
   const fd = new FormData(); [...files].forEach((f) => fd.append("files", f));
-  try { await wake(); show((await (await api("/api/upload", { method: "POST", body: fd })).json()).sources); }
-  catch (e) { problem(e.message); }
-  $("drop").firstChild.textContent = "Drop PDFs here or click to choose";
+  try {
+    await wake();
+    const r = await (await api("/api/upload", { method: "POST", body: fd })).json();
+    mine = r.mine; useSample = false; history = []; $("log").innerHTML = ""; render();
+  } catch (e) { problem(e.message); }
+  labels[0].textContent = "Drop PDFs here or click to choose"; labels[1].textContent = "Add PDFs";
+  $("file").value = ""; $("file2").value = "";
+}
+
+async function removeMine() {
+  try { await api("/api/mine", { method: "DELETE" }); } catch (e) { problem(e.message); return; }
+  mine = []; history = []; $("log").innerHTML = ""; render();
 }
 
 document.addEventListener("click", (e) => {
   const c = e.target.closest(".cite"); if (!c) return;
   $("vt").textContent = `${c.dataset.s}, page ${c.dataset.p}`;
-  $("vi").src = `${API}/api/page?source=${encodeURIComponent(c.dataset.s)}&page=${c.dataset.p}`;
+  $("vi").src = `${API}/api/page?source=${encodeURIComponent(c.dataset.s)}&page=${c.dataset.p}&sid=${sid}`;
   $("viewer").showModal();
 });
 $("vx").onclick = () => $("viewer").close();
@@ -120,19 +134,23 @@ $("viewer").addEventListener("click", (e) => { if (e.target === $("viewer")) $("
 $("form").onsubmit = (e) => { e.preventDefault(); ask($("q").value); };
 $("sampleBtn").onclick = loadSample;
 $("file").onchange = (e) => upload(e.target.files);
+$("file2").onchange = (e) => upload(e.target.files);
+$("rmMine").onclick = removeMine;
+$("useSample").onchange = (e) => { useSample = e.target.checked; if (!useSample && !mine.length) useSample = true; $("log").innerHTML = ""; history = []; render(); };
 $("drop").ondragover = (e) => { e.preventDefault(); $("drop").classList.add("over"); };
 $("drop").ondragleave = () => $("drop").classList.remove("over");
 $("drop").ondrop = (e) => { e.preventDefault(); $("drop").classList.remove("over"); upload(e.dataTransfer.files); };
-$("reset").onclick = () => { history = []; $("log").innerHTML = ""; renderSuggestions([...($("docs").textContent.includes("northwind") ? ["northwind_handbook.pdf"] : [])]); };
+$("reset").onclick = () => { history = []; $("log").innerHTML = ""; renderSuggestions(); };
 
-// On load: wake the server quietly; if documents are already indexed, go straight to the chat.
+// On load: wake the server quietly, and pick up PDFs this tab uploaded earlier (before a reload).
 wake().then(async (ok) => {
   if (!ok) return;
   try {
     const s = await (await api("/api/status")).json();
-    if (!s.uploads) $("uploadCard").hidden = true;
+    if (!s.uploads) { $("uploadCard").hidden = true; $("addLabel").hidden = true; }
     if (s.max_upload_mb) $("maxmb").textContent = s.max_upload_mb;
+    if (s.ttl_hours) $("ttl").textContent = s.ttl_hours;
     if (s.error) problem(s.error);
-    if (s.sources.length) show(s.sources);
+    if (s.mine.length) { mine = s.mine; render(); }
   } catch (_) {}
 });

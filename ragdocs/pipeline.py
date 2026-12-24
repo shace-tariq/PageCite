@@ -12,9 +12,9 @@ from .ingest import chunk_pdf
 from .store import VectorStore
 
 
-def ingest_pdfs(paths: list[Path], cfg: Settings = default_settings, embedder=None) -> dict[str, int]:
+def ingest_pdfs(paths: list[Path], cfg: Settings = default_settings, embedder=None, store=None) -> dict[str, int]:
     embedder = embedder or get_embedder(cfg.embed_model)
-    store = VectorStore(cfg.chroma_dir, cfg.collection)
+    store = store or VectorStore(cfg.chroma_dir, cfg.collection)
     counts = {}
     for path in paths:
         chunks = chunk_pdf(path, cfg.chunk_words, cfg.chunk_overlap)
