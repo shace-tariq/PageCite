@@ -12,6 +12,7 @@ import sys
 import threading
 import time
 from collections import defaultdict
+from contextlib import asynccontextmanager
 from dataclasses import replace
 from pathlib import Path
 
@@ -42,7 +43,25 @@ MAX_UPLOAD_MB = int(os.getenv("PAGECITE_MAX_UPLOAD_MB", "10"))
 MAX_PER_IP = int(os.getenv("RAG_MAX_QUESTIONS", "15"))  # per IP per day; 0 = unlimited
 HISTORY_TURNS = 4
 
-app = FastAPI(title="PageCite API")
+def _warm_up() -> None:
+    """Load both models and index the sample before the first visitor asks, so no request pays for it."""
+    try:
+        from ragdocs.embed import get_embedder
+        from ragdocs.rerank import get_reranker
+        _ensure_sample()
+        get_embedder(settings.embed_model).embed_query("warm up")
+        get_reranker(settings.rerank_model).score("warm up", ["warm up"])
+    except Exception as e:  # never block startup; the first request will surface a real problem
+        print(f"warm-up skipped: {type(e).__name__}: {e}", flush=True)
+
+
+@asynccontextmanager
+async def lifespan(_app):
+    threading.Thread(target=_warm_up, daemon=True).start()
+    yield
+
+
+app = FastAPI(title="PageCite API", lifespan=lifespan)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[o.strip() for o in os.getenv("PAGECITE_CORS_ORIGINS", "*").split(",")],

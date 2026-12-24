@@ -26,7 +26,7 @@ flowchart LR
 
 **Why two search stages:** the embedder scores the question and each chunk separately, which is fast
 enough to search everything but loose. The reranker reads the question and a chunk together, which is
-far more accurate but too slow for the whole store, so it only re-sorts the 20 best candidates.
+far more accurate but too slow for the whole store, so it only re-sorts the 12 best candidates.
 
 **Why citations can be trusted:** chunks never cross a page boundary, so each has exactly one page.
 The prompt forces `[file, p. N]` after every claim, then the code checks each citation against the
@@ -89,7 +89,7 @@ project reuses it.
 
 ### Retrieval results
 
-Results on the sample handbook (bge-small-en-v1.5; bge-reranker-base and ms-marco-MiniLM-L-6 both scored 100%, 200-word chunks, 20 candidates):
+Results on the sample handbook (bge-small-en-v1.5; bge-reranker-base and ms-marco-MiniLM-L-6 both scored 100%, 200-word chunks, 12 candidates):
 
 | Mode | hit@1 | hit@5 | MRR |
 |---|---|---|---|
