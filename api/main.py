@@ -98,7 +98,7 @@ def status():
     except RuntimeError as e:
         provider, error = None, str(e)
     return {"sources": _sources(), "provider": provider, "error": error,
-            "uploads": ALLOW_UPLOADS, "limit": MAX_PER_IP}
+            "uploads": ALLOW_UPLOADS, "max_upload_mb": MAX_UPLOAD_MB, "limit": MAX_PER_IP}
 
 
 @app.post("/api/sample")
